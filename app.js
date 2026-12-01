@@ -275,16 +275,21 @@
   const scriptErr = () => (/\/dev(\?|$)/.test((editor() || {}).u || "") ? DEV_ERR : SCRIPT_ERR_BASE);
 
   let notice = "";   // mensagem de ativação, mostrada no lugar do "Sincronizado"
-  async function activateFromHash() {
+  function activateFromHash() {
     const m = location.hash.match(/ativar=([\w-]+)/);
-    if (!m) return;
+    if (!m) return Promise.resolve();
     history.replaceState(null, "", location.pathname + location.search);   // tira a senha da barra de endereço
+    return activate(m[1]);
+  }
+
+  // Aceita o link completo ou só o token; usado pelo #ativar= e pelo "colar link".
+  async function activate(token) {
     let cfg;
     try {
-      cfg = JSON.parse(b64urlDecode(m[1]));
+      cfg = JSON.parse(b64urlDecode(token));
       if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.u) || !cfg.k) throw new Error();
     } catch { setStatus("Link de ativação inválido", true); return; }
-    LS.set("editor", { u: cfg.u, k: cfg.k, name: "" });
+    LS.set("editor", { u: cfg.u, k: cfg.k, name: "" });   // substitui qualquer URL/senha anterior
     try {
       const r = await api({ action: "check" });
       if (r.ok) { LS.set("editor", { u: cfg.u, k: cfg.k, name: r.name }); notice = `✎ Edição ativada para ${r.name}`; }
@@ -455,10 +460,13 @@
 
   function editorBox() {
     const ed = editor();
-    if (!ed) return "";
+    if (!ed) return `<div class="editbox"><button id="edPaste" class="linkbtn">✎ Ativar edição (colar link de ativação)</button></div>`;
+    const sid = (ed.u.match(/\/s\/([\w-]+)\//) || [])[1] || "";
     return `<div class="editbox">` +
       `<button id="saveBpm" class="savebtn"${tapBpm ? "" : " disabled"}>${tapBpm ? `Salvar ${tapBpm} na planilha` : "Use o TAP para medir"}</button>` +
-      `<div class="edinfo">✎ edição: ${esc(ed.name || "ativando…")}${queue().length ? ` · ${queue().length} na fila` : ""} · <button id="edOff" class="linkbtn">desativar neste celular</button></div>` +
+      `<div class="edinfo">✎ edição: ${esc(ed.name || "ativando…")}${queue().length ? ` · ${queue().length} na fila` : ""}` +
+      ` · script …${esc(sid.slice(-6))}<br>` +
+      `<button id="edPaste" class="linkbtn">colar novo link</button> · <button id="edOff" class="linkbtn">desativar neste celular</button></div>` +
       `</div>`;
   }
 
@@ -486,6 +494,12 @@
     if (e.target.closest("#saveBpm") && tapBpm) {
       const r = state.rows[state.current];
       if (r && confirm(`Salvar BPM ${tapBpm} em "${r.title}"?`)) saveBpm(r, tapBpm);
+    }
+    if (e.target.closest("#edPaste")) {
+      const s = prompt("Cole aqui o link de ativação recebido:");
+      const m = s && s.match(/ativar=([\w-]+)/);
+      if (m) activate(m[1]).then(() => { setStatus(notice || "Link aplicado"); notice = ""; flush(); });
+      else if (s) setStatus("Isso não parece um link de ativação", true);
     }
     if (e.target.closest("#edOff") && confirm("Desativar a edição neste celular?")) {
       LS.set("editor", null); LS.set("queue", []); setStatus("Edição desativada neste celular"); renderStage();
@@ -550,6 +564,10 @@
   render();
   activateFromHash().finally(sync);
   window.addEventListener("online", sync);
+  // Link de ativação aberto com o app já aberto: só o # muda, sem recarregar.
+  window.addEventListener("hashchange", () => {
+    if (/ativar=/.test(location.hash)) activateFromHash().then(() => { setStatus(notice || "Link aplicado", notice.startsWith("⚠")); notice = ""; flush(); });
+  });
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
