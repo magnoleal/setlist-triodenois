@@ -154,12 +154,13 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .voicesel button { border-left: 1px solid var(--line); }
 .nolyrics { color: var(--muted); margin: 1.5em 0; }
 
-/* Rolagem automática: barra presa no rodapé da área da letra */
+/* Rolagem automática: barra fixa entre a letra e a navegação */
 .scrollbar {
-  position: sticky; bottom: -32px; margin: 1em -18px -32px; padding: .5em 12px calc(.5em + 32px);
   display: flex; align-items: center; justify-content: center; gap: .5em;
-  background: linear-gradient(transparent, var(--bg) 35%);
+  padding: 6px 12px; border-top: 1px solid var(--line);
+  font-size: calc(16px * var(--zoom, 1));
 }
+.scrollbar[hidden] { display: none; }
 .scrollbar button {
   min-width: 2.8em; min-height: 2.8em; border-radius: .8em; font-weight: 800;
   background: var(--chip-bg); border: 1px solid var(--line); font-size: .95em;

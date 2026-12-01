@@ -254,9 +254,9 @@
   const speedOf = (r) => (LS.get("scrollSpeed") || {})[rowKey(r)] || 1;
 
   function scrollBar(r) {
-    return `<div class="scrollbar"><button id="scSlow" aria-label="Mais devagar">−</button>` +
+    return `<button id="scSlow" aria-label="Mais devagar">−</button>` +
       `<button id="scPlay" class="play">${scroll.on ? "⏸ Pausar" : "▶ Rolar letra"}</button>` +
-      `<button id="scFast" aria-label="Mais rápido">+</button><span id="scSpeed">${speedOf(r).toFixed(1)}x</span></div>`;
+      `<button id="scFast" aria-label="Mais rápido">+</button><span id="scSpeed">${speedOf(r).toFixed(1)}x</span>`;
   }
 
   function scrollStart() {
@@ -364,8 +364,11 @@
         ? `<div class="field lyrics">${renderLyrics(v)}</div>`
         : `<div class="field"><div class="k">${esc(k)}</div><div class="v">${linkify(v)}</div></div>`).join("") +
       (p.lyrics && !lyr ? `<p class="nolyrics">Letra ainda não cadastrada.</p>` : "") +
-      (r.video ? `<a class="listen" href="${esc(r.video)}" target="_blank" rel="noopener">▶ Ouvir no YouTube</a>` : "") +
-      (lyr ? scrollBar(r) : "");
+      (r.video ? `<a class="listen" href="${esc(r.video)}" target="_blank" rel="noopener">▶ Ouvir no YouTube</a>` : "");
+    // Controles da rolagem: barra fixa logo acima da navegação (fora da área que rola).
+    const bar = $("lyricsbar");
+    bar.hidden = !lyr;
+    bar.innerHTML = lyr ? scrollBar(r) : "";
     const on = !!(state.pulse && bpm && p.tap);
     stage.classList.toggle("pulsing", on);
     if (on) metroStart(bpm); else metroStop();
@@ -647,9 +650,6 @@
     if (sx) { state.sax = sx.dataset.sax; LS.set("sax", state.sax); renderStage(); }
     const fc = e.target.closest("[data-focus]");
     if (fc) { state.focus = fc.dataset.focus; LS.set("voiceFocus", state.focus); renderStage(); }
-    if (e.target.closest("#scPlay")) scroll.on ? scrollStop() : scrollStart();
-    if (e.target.closest("#scSlow")) scrollSpeed(-0.1);
-    if (e.target.closest("#scFast")) scrollSpeed(0.1);
     if (e.target.closest("#revertBpm")) {
       const r = state.rows[state.current];
       if (r) { delete state.tapped[rowKey(r)]; resetTap(); renderStage(); }
@@ -675,7 +675,12 @@
   // Toque mais preciso no TAP (sem atraso do click em alguns celulares).
   $("stage").addEventListener("pointerdown", (e) => {
     if (e.target.closest("#tap")) { e.preventDefault(); tap(); }
-    if (scroll.on && !e.target.closest(".scrollbar")) scrollStop();   // tocar na letra pausa a rolagem
+    if (scroll.on) scrollStop();   // tocar na letra pausa a rolagem
+  });
+  $("lyricsbar").addEventListener("click", (e) => {
+    if (e.target.closest("#scPlay")) scroll.on ? scrollStop() : scrollStart();
+    if (e.target.closest("#scSlow")) scrollSpeed(-0.1);
+    if (e.target.closest("#scFast")) scrollSpeed(0.1);
   });
   $("stage").addEventListener("wheel", () => { if (scroll.on) scrollStop(); }, { passive: true });
   $("stage").addEventListener("scroll", compactCheck, { passive: true });
