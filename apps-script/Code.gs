@@ -62,6 +62,12 @@ function mostrarLink_(nome, senha) {
 }
 
 // ---------- API usada pelo app ----------
+// Teste rápido: abra a URL do App da Web numa janela anônima.
+// Se aparecer {"ok":true,"app":"setlist"}, a implantação está acessível.
+function doGet() {
+  return json_({ ok: true, app: "setlist" });
+}
+
 // O app envia POST com corpo JSON (text/plain): {action, key, ...}
 function doPost(e) {
   let req;

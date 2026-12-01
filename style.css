@@ -93,20 +93,28 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .chip.modechip .k, .chip.modechip .v { color: var(--mode-text); }
 .chip.modechip .k { opacity: .8; }
 /* Bateria: pulso visual no BPM + tap tempo */
-.stage.pulsing { animation: beat var(--beat, 1s) infinite; }
-.stage.pulsing .bpmchip { animation: beatchip var(--beat, 1s) infinite; }
-@keyframes beat { 0%, 12% { border-top-color: var(--accent); } 13%, 100% { border-top-color: #333; } }
-@keyframes beatchip { 0%, 12% { background: var(--accent); color: #000; } 13%, 100% { background: var(--chip-bg); color: var(--accent); } }
-.stage.pulsing .bpmchip .v, .stage.pulsing .bpmchip .k { color: inherit; }
+/* Metrônomo: as classes beat/accent são ligadas pelo JS no instante de cada click */
+.stage.pulsing { border-top-color: #333; }
+.stage.pulsing.beat { border-top-color: var(--accent); }
+.stage.pulsing.beat .bpmchip { background: var(--accent); }
+.stage.pulsing.beat .bpmchip .v, .stage.pulsing.beat .bpmchip .k { color: #000; }
+.stage.pulsing.beat.accent .bpmchip { background: #fff; border-color: #fff; }
+.stage.pulsing.beat.accent { border-top-color: #fff; }
+.soundbtn {
+  min-height: 2.6em; padding: 0 1.1em; border-radius: 2em; font-size: .85em; font-weight: 700;
+  background: var(--chip-bg); border: 1px solid var(--line);
+}
+.soundbtn.off { color: var(--muted); }
 .bpmchip { cursor: pointer; }
-.tapbox { display: flex; align-items: center; justify-content: center; gap: .8em; margin: 0 0 1.2em; }
+/* TAP, valor medido e som empilhados em coluna */
+.tapbox { display: flex; flex-direction: column; align-items: center; gap: .5em; margin: 0 0 1.2em; }
 .tapbtn {
-  min-width: 7em; min-height: 3.2em; border-radius: .8em;
+  width: min(100%, 14em); min-height: 3.6em; border-radius: .8em; font-size: 1.1em;
   background: var(--chip-bg); border: 2px solid var(--fg); font-weight: 800; font-size: 1em;
   touch-action: manipulation; user-select: none;
 }
 .tapbtn:active { background: var(--fg); color: var(--bg); }
-.tapv { font-size: 1.2em; font-weight: 700; min-width: 6em; font-variant-numeric: tabular-nums; }
+.tapv { font-size: 1.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Edição (salvar BPM) */
 .editbox { margin: -.4em 0 1.2em; }

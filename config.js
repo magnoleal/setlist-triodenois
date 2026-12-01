@@ -24,7 +24,7 @@ window.SETLIST_CONFIG = {
   // Colunas que não estão no perfil ficam ocultas.
   profiles: {
     guitarra: { label: "🎸 Guitarra", big: ["tom"], small: ["solo", "timbre", "modo"], body: ["obs"], tonex: true },
-    bateria:  { label: "🥁 Bateria",  big: ["bpm"], small: ["tom", "duracao"], body: ["obs bateria"], tap: true },
+    bateria:  { label: "🥁 Bateria",  big: ["bpm"], small: ["duracao"], body: ["obs bateria"], tap: true },
     voz:      { label: "🎤 Voz",      big: ["tom"], small: [], body: ["obs voz", "letra"] },
   },
   defaultProfile: "guitarra",

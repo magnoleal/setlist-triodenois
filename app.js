@@ -19,7 +19,9 @@
     current: 0,        // índice em rows
     mode: LS.get("mode") || "list",
     profile: CFG.profiles[LS.get("profile")] ? LS.get("profile") : CFG.defaultProfile,
-    pulse: false,      // metrônomo visual (perfil bateria)
+    pulse: false,      // metrônomo (perfil bateria)
+    sound: LS.get("sound") ?? true,   // click sonoro do metrônomo
+    tapped: {},        // BPM medido no TAP por música (só nesta sessão, neste aparelho)
   };
   const P = () => CFG.profiles[state.profile];
 
@@ -147,7 +149,14 @@
   // Campos do perfil atual que existem na música: [{key, k, v}]
   const pick = (r, keys) => (keys || []).filter((key) => r.cells[key]).map((key) => ({ key, ...r.cells[key] }));
   const tonex = (r) => (P().tonex && r.mode ? r.mode : null);
-  const bpmOf = (r) => { const c = r.cells.bpm; const n = c && parseFloat(c.v.replace(",", ".")); return n > 20 && n < 400 ? n : 0; };
+  const sheetBpm = (r) => { const c = r.cells.bpm; const n = c && parseFloat(c.v.replace(",", ".")); return n > 20 && n < 400 ? n : 0; };
+  const tappedOf = (r) => state.tapped[`${r.num}|${norm(r.title)}`] || 0;
+  const bpmOf = (r) => tappedOf(r) || sheetBpm(r);   // o TAP tem prioridade sobre a planilha
+  // Cópia da música para exibição, com o BPM do TAP no lugar do da planilha.
+  function viewOf(r) {
+    const t = tappedOf(r);
+    return t ? { ...r, cells: { ...r.cells, bpm: { k: "BPM (TAP)", v: String(t) } } } : r;
+  }
 
   function filter() {
     const q = norm($("search").value);
@@ -179,7 +188,8 @@
       const isMode = key === CFG.modeColumn && tonex(r);
       const isBpm = key === "bpm" && P().tap && bpmOf(r);
       return `<div class="chip${cls}${isMode ? " modechip" : ""}${isBpm ? " bpmchip" : ""}"${isBpm ? ` id="bpmChip" role="button" aria-label="Ligar/desligar pulso"` : ""}>` +
-        `<span class="k">${esc(k)}${isBpm ? (state.pulse ? " · pulso ON" : " · toque p/ pulso") : ""}</span><span class="v">${esc(v)}</span></div>`;
+        `<span class="k"${isBpm ? ` id="bpmLbl"` : ""}>${esc(k)}${isBpm ? (state.pulse ? " · metrônomo ON" : " · toque p/ metrônomo") : ""}</span>` +
+        `<span class="v"${isBpm ? ` id="bpmVal"` : ""}>${esc(v)}</span></div>`;
     }).join("")}</div>`;
   }
 
@@ -195,14 +205,17 @@
     stage.style.setProperty("--beat", bpm ? `${60 / bpm}s` : "1s");
     stage.innerHTML =
       `<div class="numtag">#${esc(r.num)}</div><h2>${esc(r.title)}</h2>` +
-      chipRow(r, pick(r, p.big), "") +
-      chipRow(r, pick(r, p.small), " small") +
-      (p.tap ? `<div class="tapbox"><button id="tap" class="tapbtn">TAP</button><span id="tapv" class="tapv">${tapBpm ? `${tapBpm} BPM` : "toque no ritmo"}</span></div>` + editorBox() : "") +
+      chipRow(r, pick(viewOf(r), p.big), "") +
+      chipRow(r, pick(viewOf(r), p.small), " small") +
+      (p.tap ? `<div class="tapbox"><button id="tap" class="tapbtn">TAP</button><span id="tapv" class="tapv">${tapBpm ? `${tapBpm} BPM` : "toque no ritmo"}</span>` +
+        revertBtn(r) + soundBtn() + `</div>` + editorBox() : "") +
       pick(r, p.body).map(({ key, k, v }) => (CFG.lyricsColumns || []).includes(key)
         ? `<div class="field lyrics"><div class="v">${esc(v)}</div></div>`
         : `<div class="field"><div class="k">${esc(k)}</div><div class="v">${linkify(v)}</div></div>`).join("") +
       (r.video ? `<a class="listen" href="${esc(r.video)}" target="_blank" rel="noopener">▶ Ouvir no YouTube</a>` : "");
-    stage.classList.toggle("pulsing", !!(state.pulse && bpm && p.tap));
+    const on = !!(state.pulse && bpm && p.tap);
+    stage.classList.toggle("pulsing", on);
+    if (on) metroStart(bpm); else metroStop();
     stage.scrollTop = 0;
     $("counter").textContent = `${state.current + 1} / ${state.rows.length}`;
     $("prev").disabled = state.current <= 0;
@@ -215,13 +228,14 @@
     $("listView").hidden = stageMode;
     $("stageView").hidden = !stageMode;
     $("toggle").textContent = stageMode ? "Lista" : "Palco";
+    if (!stageMode) metroStop();
     stageMode ? renderStage() : renderList();
   }
 
   function setMode(m) { state.mode = m; LS.set("mode", m); render(); }
   function go(delta) {
     const n = state.current + delta;
-    if (n >= 0 && n < state.rows.length) { state.current = n; renderStage(); }
+    if (n >= 0 && n < state.rows.length) { state.current = n; resetTap(); renderStage(); }
   }
 
   // ---------- Edição: salvar BPM na planilha (via Apps Script) ----------
@@ -237,15 +251,25 @@
     return new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
   }
 
+  // Erros: kind "offline" (sem internet) ou "script" (script não respondeu JSON:
+  // implantação sem acesso "Qualquer pessoa", versão não implantada, erro no script…)
   async function api(body) {
     const ed = editor();
-    const res = await fetch(ed.u, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },   // evita preflight CORS
-      body: JSON.stringify({ ...body, key: ed.k }),
-    });
-    return res.json();
+    let res;
+    try {
+      res = await fetch(ed.u, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },   // evita preflight CORS
+        body: JSON.stringify({ ...body, key: ed.k }),
+      });
+    } catch {
+      throw Object.assign(new Error("fetch"), { kind: navigator.onLine ? "script" : "offline" });
+    }
+    const txt = await res.text();
+    try { return JSON.parse(txt); }
+    catch { throw Object.assign(new Error(`HTTP ${res.status}`), { kind: "script" }); }
   }
+  const SCRIPT_ERR = "⚠ O script da planilha não respondeu. Confira a implantação (Quem pode acessar: Qualquer pessoa)";
 
   let notice = "";   // mensagem de ativação, mostrada no lugar do "Sincronizado"
   async function activateFromHash() {
@@ -262,7 +286,9 @@
       const r = await api({ action: "check" });
       if (r.ok) { LS.set("editor", { u: cfg.u, k: cfg.k, name: r.name }); notice = `✎ Edição ativada para ${r.name}`; }
       else { LS.set("editor", null); notice = "⚠ Este acesso de edição está desativado"; }
-    } catch { notice = "Edição salva · será confirmada quando houver internet"; }
+    } catch (e) {
+      notice = e.kind === "offline" ? "Edição salva · será confirmada quando houver internet" : SCRIPT_ERR;
+    }
     render();
   }
 
@@ -272,6 +298,7 @@
     LS.set("queue", q);
     LS.set("overrides", { ...overrides(), [rowKey(r)]: { bpm: String(bpm), ts: Date.now() } });
     r.cells.bpm = { k: (r.cells.bpm && r.cells.bpm.k) || "BPM", v: String(bpm) };
+    delete state.tapped[rowKey(r)];   // agora é o valor da planilha
     renderStage();
     flush();
   }
@@ -286,7 +313,10 @@
         const it = q[0];
         let r;
         try { r = await api({ action: "setBpm", num: it.num, title: it.title, bpm: it.bpm }); }
-        catch { setStatus(`Sem internet · ${q.length} ajuste(s) aguardando envio`, true); return; }
+        catch (e) {
+          setStatus(e.kind === "offline" ? `Sem internet · ${q.length} ajuste(s) aguardando envio` : `${SCRIPT_ERR} · ${q.length} na fila`, true);
+          return;
+        }
         if (r.denied) {
           LS.set("editor", null); LS.set("queue", []);
           setStatus("Acesso de edição desativado", true); render(); return;
@@ -316,8 +346,70 @@
     return rows;
   }
 
+  // ---------- Metrônomo (perfil bateria) ----------
+  // Agenda os clicks no relógio do Web Audio (preciso) com antecedência de ~120 ms;
+  // o pisca visual é disparado no mesmo instante de cada click.
+  const ACCENT_EVERY = 4;
+  const metro = { ctx: null, timer: null, next: 0, beat: 0, bpm: 0 };
+  let wakeLock = null;
+
+  function metroStart(bpm) {
+    if (metro.timer && metro.bpm === bpm) return;   // já tocando neste andamento
+    metroStop();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    metro.ctx = metro.ctx || new AC();
+    metro.ctx.resume();
+    metro.bpm = bpm; metro.beat = 0;
+    metro.next = metro.ctx.currentTime + 0.1;
+    metro.timer = setInterval(metroSchedule, 25);
+    try { navigator.wakeLock?.request("screen").then((l) => { wakeLock = l; }).catch(() => {}); } catch {}
+  }
+
+  function metroStop() {
+    if (metro.timer) clearInterval(metro.timer);
+    metro.timer = null; metro.bpm = 0;
+    try { wakeLock?.release(); } catch {}
+    wakeLock = null;
+  }
+
+  function metroSchedule() {
+    const c = metro.ctx, spb = 60 / metro.bpm;
+    while (metro.next < c.currentTime + 0.12) {
+      const accent = metro.beat % ACCENT_EVERY === 0, t = metro.next;
+      if (state.sound) metroClick(t, accent);
+      setTimeout(() => metroFlash(accent), Math.max(0, (t - c.currentTime) * 1000));
+      metro.next += spb; metro.beat++;
+    }
+  }
+
+  function metroClick(t, accent) {
+    const c = metro.ctx, o = c.createOscillator(), g = c.createGain();
+    o.frequency.value = accent ? 1760 : 1100;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(accent ? 1 : 0.6, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    o.connect(g).connect(c.destination);
+    o.start(t); o.stop(t + 0.06);
+  }
+
+  function metroFlash(accent) {
+    const s = $("stage");
+    if (!metro.timer) return;
+    s.classList.add("beat"); s.classList.toggle("accent", accent);
+    setTimeout(() => s.classList.remove("beat", "accent"), 90);
+  }
+
+  // Volta a tela: o navegador solta o wake lock ao minimizar; pede de novo.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && metro.timer && !wakeLock) {
+      try { navigator.wakeLock?.request("screen").then((l) => { wakeLock = l; }).catch(() => {}); } catch {}
+    }
+  });
+
   // ---------- Tap tempo (perfil bateria) ----------
   let taps = [], tapBpm = 0;
+  function resetTap() { taps = []; tapBpm = 0; }   // cada música começa sem medição
   function tap() {
     const now = performance.now();
     if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];   // pausa > 2s recomeça
@@ -329,8 +421,33 @@
     }
     const el = $("tapv");
     if (el) el.textContent = tapBpm && taps.length >= 3 ? `${tapBpm} BPM` : "continue tocando…";
+    if (!(tapBpm && taps.length >= 3)) return;
+
+    // Aplica o BPM medido à música atual (sem recriar a tela, para não atrapalhar o TAP).
+    const r = state.rows[state.current];
+    if (!r) return;
+    const hadChip = !!$("bpmVal");
+    state.tapped[rowKey(r)] = tapBpm;
+    if (!hadChip) { renderStage(); return; }   // planilha sem BPM: recria a tela uma vez
+    $("bpmVal").textContent = tapBpm;
+    $("bpmLbl").textContent = `BPM (TAP)${state.pulse ? " · metrônomo ON" : " · toque p/ metrônomo"}`;
+    if (metro.timer) metro.bpm = tapBpm;        // metrônomo acompanha sem reiniciar
+    const rv = $("revertBpm");
+    if (rv) rv.outerHTML = revertBtn(r);
     const sv = $("saveBpm");
-    if (sv && tapBpm && taps.length >= 3) { sv.disabled = false; sv.textContent = `Salvar ${tapBpm} na planilha`; }
+    if (sv) { sv.disabled = false; sv.textContent = `Salvar ${tapBpm} na planilha`; }
+  }
+
+  // Link para descartar o BPM do TAP e voltar ao da planilha (fica oculto quando não há ajuste).
+  function revertBtn(r) {
+    const t = tappedOf(r), s = sheetBpm(r);
+    const show = t && t !== s;
+    return `<button id="revertBpm" class="linkbtn"${show ? "" : " hidden"}>↺ voltar para o BPM da planilha${s ? ` (${s})` : ""}</button>`;
+  }
+
+  function soundBtn() {
+    return `<button id="soundBtn" class="soundbtn${state.sound ? "" : " off"}" aria-label="Som do metrônomo">` +
+      `${state.sound ? "🔊 Som do metrônomo ligado" : "🔇 Som do metrônomo desligado"}</button>`;
   }
 
   function editorBox() {
@@ -347,14 +464,22 @@
   $("sync").onclick = sync;
   $("search").oninput = () => { filter(); renderList(); };
   $("search").onkeydown = (e) => {
-    if (e.key === "Enter" && state.filtered.length) { state.current = state.filtered[0]; $("search").blur(); setMode("stage"); }
+    if (e.key === "Enter" && state.filtered.length) { state.current = state.filtered[0]; resetTap(); $("search").blur(); setMode("stage"); }
   };
   $("list").onclick = (e) => {
     const li = e.target.closest("li[data-i]");
-    if (li) { state.current = +li.dataset.i; setMode("stage"); }
+    if (li) { state.current = +li.dataset.i; resetTap(); setMode("stage"); }
   };
   $("stage").addEventListener("click", (e) => {
     if (e.target.closest("#bpmChip")) { state.pulse = !state.pulse; renderStage(); }
+    if (e.target.closest("#revertBpm")) {
+      const r = state.rows[state.current];
+      if (r) { delete state.tapped[rowKey(r)]; resetTap(); renderStage(); }
+    }
+    if (e.target.closest("#soundBtn")) {
+      state.sound = !state.sound; LS.set("sound", state.sound);
+      $("soundBtn").outerHTML = soundBtn();
+    }
     if (e.target.closest("#saveBpm") && tapBpm) {
       const r = state.rows[state.current];
       if (r && confirm(`Salvar BPM ${tapBpm} em "${r.title}"?`)) saveBpm(r, tapBpm);
