@@ -6,15 +6,22 @@
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   };
+  const norm = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+  // Perfil: ?perfil=bateria na URL tem prioridade e fica salvo.
+  const urlProfile = new URLSearchParams(location.search).get("perfil");
+  if (urlProfile && CFG.profiles[norm(urlProfile)]) LS.set("profile", norm(urlProfile));
 
   const state = {
     sourceIdx: LS.get("sourceIdx") ?? 0,
-    headers: [],
-    rows: [],          // [{cells: {...}, title, subtitle, highlights:[[k,v]], search}]
+    rows: [],          // [{num, title, search, cells: {colunaNormalizada: {k, v}}, video, mode}]
     filtered: [],
     current: 0,        // índice em rows
     mode: LS.get("mode") || "list",
+    profile: CFG.profiles[LS.get("profile")] ? LS.get("profile") : CFG.defaultProfile,
+    pulse: false,      // metrônomo visual (perfil bateria)
   };
+  const P = () => CFG.profiles[state.profile];
 
   // ---------- CSV ----------
   function parseCSV(text) {
@@ -33,55 +40,58 @@
     return rows;
   }
 
-  const norm = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+  function modeOf(v) {
+    const n = norm(v);
+    const key = Object.keys(CFG.modes || {}).find((k) => n.startsWith(k));
+    return key ? CFG.modes[key] : null;
+  }
 
   function buildModel(csvText) {
     const raw = parseCSV(csvText).filter((r) => r.some((c) => c.trim() !== ""));
-    if (!raw.length) return { headers: [], rows: [] };
+    if (!raw.length) return [];
     const headers = raw[0].map((h, i) => h.trim() || `Coluna ${i + 1}`);
     const nh = headers.map(norm);
     const find = (re) => nh.findIndex((h) => re.test(h));
-    const ni = CFG.columns.number ? find(CFG.columns.number) : -1;
+    const ni = find(CFG.columns.number);
     let ti = find(CFG.columns.title); if (ti < 0) ti = ni === 0 ? 1 : 0;
-    const si = find(CFG.columns.subtitle);
-    const hi = nh.map((h, i) => (CFG.columns.highlight.test(h) && ![ti, si, ni].includes(i) ? i : -1)).filter((i) => i >= 0);
+    const vi = find(CFG.columns.video);
     const sep = CFG.lineSeparator;
-    const mi = CFG.modeColumn ? find(CFG.modeColumn) : -1;
-    const modeOf = (v) => {
-      const n = norm(v);
-      const key = Object.keys(CFG.modes || {}).find((k) => n.startsWith(k));
-      return key ? CFG.modes[key] : null;
-    };
 
-    const rows = raw.slice(1).map((r, idx) => {
+    return raw.slice(1).map((r, idx) => {
       const get = (i) => (i >= 0 ? (r[i] || "").replace(/[​-‍﻿]/g, "").trim() : "");
       const title = get(ti);
       if (!title) return null;
-      const fields = headers
-        .map((h, i) => [h, sep ? get(i).split(sep).join("\n") : get(i), i])
-        .filter(([, v, i]) => v && ![ti, si, ni].includes(i) && !hi.includes(i));
+      const cells = {};
+      headers.forEach((h, i) => {
+        if (i === ti || i === ni || i === vi) return;
+        const v = get(i);
+        if (v) cells[nh[i]] = { k: h, v: sep ? v.split(sep).join("\n") : v };
+      });
       const numRaw = get(ni);
       return {
         num: numRaw ? numRaw.replace(/\.0+$/, "") : String(idx + 1),
         title,
-        subtitle: get(si),
-        highlights: hi.map((i) => [headers[i], get(i), i === mi]).filter(([, v]) => v),
-        mode: modeOf(get(mi)),
-        fields,
         search: norm(title),
+        cells,
+        video: videoUrl(get(vi)),
+        mode: cells[CFG.modeColumn] ? modeOf(cells[CFG.modeColumn].v) : null,
       };
     }).filter(Boolean);
-    return { headers, rows };
+  }
+
+  function videoUrl(v) {
+    if (!v) return "";
+    if (/^https?:\/\//.test(v)) return v;
+    if (/^[\w-]{11}$/.test(v)) return `https://www.youtube.com/watch?v=${v}`;
+    return "";
   }
 
   // ---------- Dados ----------
   const cacheKey = () => `csv:${CFG.sources[state.sourceIdx]?.url}`;
 
   function apply(csvText) {
-    const m = buildModel(csvText);
-    state.headers = m.headers;
-    state.rows = m.rows;
-    state.current = Math.min(LS.get(cacheKey() + ":cur") ?? 0, Math.max(0, m.rows.length - 1));
+    state.rows = applyOverrides(buildModel(csvText));
+    state.current = Math.min(LS.get(cacheKey() + ":cur") ?? 0, Math.max(0, state.rows.length - 1));
     filter();
     render();
   }
@@ -115,7 +125,9 @@
       const ts = Date.now();
       LS.set(cacheKey(), { text, ts });
       apply(text);
-      setStatus(`Sincronizado · ${fmtDate(ts)} · ${state.rows.length} músicas`);
+      setStatus(notice || `Sincronizado · ${fmtDate(ts)} · ${state.rows.length} músicas`, notice.startsWith("⚠"));
+      notice = "";
+      flush();
     } catch (e) {
       const c = LS.get(cacheKey());
       setStatus(c ? `Offline · usando cópia de ${fmtDate(c.ts)}` : `Sem dados: ${e.message}`, true);
@@ -132,17 +144,28 @@
     return esc(s).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
   }
 
+  // Campos do perfil atual que existem na música: [{key, k, v}]
+  const pick = (r, keys) => (keys || []).filter((key) => r.cells[key]).map((key) => ({ key, ...r.cells[key] }));
+  const tonex = (r) => (P().tonex && r.mode ? r.mode : null);
+  const bpmOf = (r) => { const c = r.cells.bpm; const n = c && parseFloat(c.v.replace(",", ".")); return n > 20 && n < 400 ? n : 0; };
+
   function filter() {
     const q = norm($("search").value);
     state.filtered = state.rows.map((r, i) => i).filter((i) => !q || q.split(/\s+/).every((t) => state.rows[i].search.includes(t)));
+  }
+
+  // Variáveis CSS com a cor do modo da ToneX (vazio se não houver modo ou perfil sem tonex).
+  function modeStyle(r) {
+    const m = tonex(r);
+    return m ? ` style="--mode:${esc(m.color)};--mode-text:${esc(m.text)}"` : "";
   }
 
   function renderList() {
     const ol = $("list");
     ol.innerHTML = state.filtered.map((i) => {
       const r = state.rows[i];
-      const h = r.highlights[0] ? r.highlights[0][1] : "";
-      return `<li data-i="${i}"${modeStyle(r)}><span class="num">${esc(r.num)}</span><span class="txt"><div class="t">${esc(r.title)}</div>${r.subtitle ? `<div class="s">${esc(r.subtitle)}</div>` : ""}</span>${h ? `<span class="h">${esc(h)}</span>` : ""}</li>`;
+      const h = pick(r, P().big)[0];
+      return `<li data-i="${i}"${modeStyle(r)}><span class="num">${esc(r.num)}</span><span class="txt"><div class="t">${esc(r.title)}</div></span>${h ? `<span class="h">${esc(h.v)}</span>` : ""}</li>`;
     }).join("");
     const empty = $("empty");
     empty.hidden = state.filtered.length > 0;
@@ -150,31 +173,36 @@
     empty.textContent = state.rows.length ? "Nenhuma música encontrada." : "Nenhum dado ainda. Toque em ⟳ para sincronizar.";
   }
 
-  // Variáveis CSS com a cor do modo da ToneX (vazio se não houver modo).
-  function modeStyle(r) {
-    return r.mode ? ` style="--mode:${esc(r.mode.color)};--mode-text:${esc(r.mode.text)}"` : "";
-  }
-
-  // Destaques grandes (TOM) numa linha; os menores (SOLO, TIMBRE, MODO) na linha de baixo.
-  const isBig = (k) => !!CFG.columns.bigHighlight && CFG.columns.bigHighlight.test(norm(k));
   function chipRow(r, items, cls) {
     if (!items.length) return "";
-    return `<div class="chips">${items.map(([k, v, isMode]) =>
-      `<div class="chip${cls}${isMode && r.mode ? " modechip" : ""}"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join("")}</div>`;
+    return `<div class="chips">${items.map(({ key, k, v }) => {
+      const isMode = key === CFG.modeColumn && tonex(r);
+      const isBpm = key === "bpm" && P().tap && bpmOf(r);
+      return `<div class="chip${cls}${isMode ? " modechip" : ""}${isBpm ? " bpmchip" : ""}"${isBpm ? ` id="bpmChip" role="button" aria-label="Ligar/desligar pulso"` : ""}>` +
+        `<span class="k">${esc(k)}${isBpm ? (state.pulse ? " · pulso ON" : " · toque p/ pulso") : ""}</span><span class="v">${esc(v)}</span></div>`;
+    }).join("")}</div>`;
   }
 
   function renderStage() {
     const r = state.rows[state.current];
     const stage = $("stage");
-    stage.style.setProperty("--mode", r && r.mode ? r.mode.color : "transparent");
-    stage.style.setProperty("--mode-text", r && r.mode ? r.mode.text : "inherit");
+    const m = r && tonex(r);
+    stage.style.setProperty("--mode", m ? m.color : "transparent");
+    stage.style.setProperty("--mode-text", m ? m.text : "inherit");
     if (!r) { stage.innerHTML = `<p class="empty">Nenhuma música.</p>`; $("counter").textContent = ""; return; }
+    const p = P();
+    const bpm = bpmOf(r);
+    stage.style.setProperty("--beat", bpm ? `${60 / bpm}s` : "1s");
     stage.innerHTML =
       `<div class="numtag">#${esc(r.num)}</div><h2>${esc(r.title)}</h2>` +
-      (r.subtitle ? `<div class="sub">${esc(r.subtitle)}</div>` : "") +
-      chipRow(r, r.highlights.filter(([k]) => isBig(k)), "") +
-      chipRow(r, r.highlights.filter(([k]) => !isBig(k)), " small") +
-      r.fields.map(([k, v]) => `<div class="field"><div class="k">${esc(k)}</div><div class="v">${linkify(v)}</div></div>`).join("");
+      chipRow(r, pick(r, p.big), "") +
+      chipRow(r, pick(r, p.small), " small") +
+      (p.tap ? `<div class="tapbox"><button id="tap" class="tapbtn">TAP</button><span id="tapv" class="tapv">${tapBpm ? `${tapBpm} BPM` : "toque no ritmo"}</span></div>` + editorBox() : "") +
+      pick(r, p.body).map(({ key, k, v }) => (CFG.lyricsColumns || []).includes(key)
+        ? `<div class="field lyrics"><div class="v">${esc(v)}</div></div>`
+        : `<div class="field"><div class="k">${esc(k)}</div><div class="v">${linkify(v)}</div></div>`).join("") +
+      (r.video ? `<a class="listen" href="${esc(r.video)}" target="_blank" rel="noopener">▶ Ouvir no YouTube</a>` : "");
+    stage.classList.toggle("pulsing", !!(state.pulse && bpm && p.tap));
     stage.scrollTop = 0;
     $("counter").textContent = `${state.current + 1} / ${state.rows.length}`;
     $("prev").disabled = state.current <= 0;
@@ -196,6 +224,124 @@
     if (n >= 0 && n < state.rows.length) { state.current = n; renderStage(); }
   }
 
+  // ---------- Edição: salvar BPM na planilha (via Apps Script) ----------
+  // A URL do script e a senha chegam pelo link de ativação (#ativar=...) e ficam só neste aparelho.
+  const editor = () => LS.get("editor");
+  const rowKey = (r) => `${r.num}|${norm(r.title)}`;
+  const queue = () => LS.get("queue") || [];
+  const overrides = () => LS.get("overrides") || {};   // valor salvo aguardando o CSV publicado atualizar
+
+  function b64urlDecode(s) {
+    s = s.replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    return new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
+  }
+
+  async function api(body) {
+    const ed = editor();
+    const res = await fetch(ed.u, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },   // evita preflight CORS
+      body: JSON.stringify({ ...body, key: ed.k }),
+    });
+    return res.json();
+  }
+
+  let notice = "";   // mensagem de ativação, mostrada no lugar do "Sincronizado"
+  async function activateFromHash() {
+    const m = location.hash.match(/ativar=([\w-]+)/);
+    if (!m) return;
+    history.replaceState(null, "", location.pathname + location.search);   // tira a senha da barra de endereço
+    let cfg;
+    try {
+      cfg = JSON.parse(b64urlDecode(m[1]));
+      if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.u) || !cfg.k) throw new Error();
+    } catch { setStatus("Link de ativação inválido", true); return; }
+    LS.set("editor", { u: cfg.u, k: cfg.k, name: "" });
+    try {
+      const r = await api({ action: "check" });
+      if (r.ok) { LS.set("editor", { u: cfg.u, k: cfg.k, name: r.name }); notice = `✎ Edição ativada para ${r.name}`; }
+      else { LS.set("editor", null); notice = "⚠ Este acesso de edição está desativado"; }
+    } catch { notice = "Edição salva · será confirmada quando houver internet"; }
+    render();
+  }
+
+  function saveBpm(r, bpm) {
+    const q = queue().filter((x) => x.key !== rowKey(r));
+    q.push({ key: rowKey(r), num: r.num, title: r.title, bpm });
+    LS.set("queue", q);
+    LS.set("overrides", { ...overrides(), [rowKey(r)]: { bpm: String(bpm), ts: Date.now() } });
+    r.cells.bpm = { k: (r.cells.bpm && r.cells.bpm.k) || "BPM", v: String(bpm) };
+    renderStage();
+    flush();
+  }
+
+  let flushing = false;
+  async function flush() {
+    if (flushing || !editor()) return;
+    flushing = true;
+    try {
+      let q = queue();
+      while (q.length) {
+        const it = q[0];
+        let r;
+        try { r = await api({ action: "setBpm", num: it.num, title: it.title, bpm: it.bpm }); }
+        catch { setStatus(`Sem internet · ${q.length} ajuste(s) aguardando envio`, true); return; }
+        if (r.denied) {
+          LS.set("editor", null); LS.set("queue", []);
+          setStatus("Acesso de edição desativado", true); render(); return;
+        }
+        setStatus(r.ok ? `✓ BPM ${r.bpm} salvo na planilha (#${it.num})` : `Erro ao salvar #${it.num}: ${r.error}`, !r.ok);
+        q = queue().slice(1);
+        LS.set("queue", q);
+      }
+    } finally {
+      flushing = false;
+      if (state.mode === "stage") renderStage();
+    }
+  }
+
+  // Aplica BPMs salvos que o CSV publicado ainda não refletiu (cache do Google ~5 min).
+  function applyOverrides(rows) {
+    const ov = overrides(), keep = {};
+    for (const r of rows) {
+      const o = ov[rowKey(r)];
+      if (!o) continue;
+      const fresh = Date.now() - o.ts < 15 * 60 * 1000;
+      if ((r.cells.bpm && r.cells.bpm.v) === o.bpm || !fresh) continue;   // CSV já atualizou ou expirou
+      r.cells.bpm = { k: (r.cells.bpm && r.cells.bpm.k) || "BPM", v: o.bpm };
+      keep[rowKey(r)] = o;
+    }
+    LS.set("overrides", keep);
+    return rows;
+  }
+
+  // ---------- Tap tempo (perfil bateria) ----------
+  let taps = [], tapBpm = 0;
+  function tap() {
+    const now = performance.now();
+    if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];   // pausa > 2s recomeça
+    taps.push(now);
+    if (taps.length > 8) taps.shift();
+    if (taps.length >= 3) {
+      const iv = taps.slice(1).map((t, i) => t - taps[i]);
+      tapBpm = Math.round(60000 / (iv.reduce((a, b) => a + b, 0) / iv.length));
+    }
+    const el = $("tapv");
+    if (el) el.textContent = tapBpm && taps.length >= 3 ? `${tapBpm} BPM` : "continue tocando…";
+    const sv = $("saveBpm");
+    if (sv && tapBpm && taps.length >= 3) { sv.disabled = false; sv.textContent = `Salvar ${tapBpm} na planilha`; }
+  }
+
+  function editorBox() {
+    const ed = editor();
+    if (!ed) return "";
+    return `<div class="editbox">` +
+      `<button id="saveBpm" class="savebtn"${tapBpm ? "" : " disabled"}>${tapBpm ? `Salvar ${tapBpm} na planilha` : "Use o TAP para medir"}</button>` +
+      `<div class="edinfo">✎ edição: ${esc(ed.name || "ativando…")}${queue().length ? ` · ${queue().length} na fila` : ""} · <button id="edOff" class="linkbtn">desativar neste celular</button></div>` +
+      `</div>`;
+  }
+
   // ---------- Eventos ----------
   $("toggle").onclick = () => setMode(state.mode === "stage" ? "list" : "stage");
   $("sync").onclick = sync;
@@ -207,6 +353,21 @@
     const li = e.target.closest("li[data-i]");
     if (li) { state.current = +li.dataset.i; setMode("stage"); }
   };
+  $("stage").addEventListener("click", (e) => {
+    if (e.target.closest("#bpmChip")) { state.pulse = !state.pulse; renderStage(); }
+    if (e.target.closest("#saveBpm") && tapBpm) {
+      const r = state.rows[state.current];
+      if (r && confirm(`Salvar BPM ${tapBpm} em "${r.title}"?`)) saveBpm(r, tapBpm);
+    }
+    if (e.target.closest("#edOff") && confirm("Desativar a edição neste celular?")) {
+      LS.set("editor", null); LS.set("queue", []); setStatus("Edição desativada neste celular"); renderStage();
+    }
+  });
+  // Toque mais preciso no TAP (sem atraso do click em alguns celulares).
+  $("stage").addEventListener("pointerdown", (e) => {
+    if (e.target.closest("#tap")) { e.preventDefault(); tap(); }
+  });
+
   // Zoom (A− / A+): escala lista e palco, salvo no aparelho.
   let zoom = LS.get("zoom") || 1;
   function setZoom(z) {
@@ -237,10 +398,16 @@
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
   }, { passive: true });
 
+  // Seletor de perfil
+  const prof = $("profile");
+  prof.innerHTML = Object.entries(CFG.profiles).map(([id, p]) => `<option value="${id}">${esc(p.label)}</option>`).join("");
+  prof.value = state.profile;
+  prof.onchange = () => { state.profile = prof.value; LS.set("profile", state.profile); state.pulse = false; render(); };
+
   // Seletor de setlists (se houver mais de um)
   const sel = $("source");
   if (CFG.sources.length > 1) {
-    sel.hidden = false; $("appName").hidden = true;
+    sel.hidden = false;
     sel.innerHTML = CFG.sources.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join("");
     if (state.sourceIdx >= CFG.sources.length) state.sourceIdx = 0;
     sel.value = state.sourceIdx;
@@ -248,13 +415,12 @@
   } else {
     state.sourceIdx = 0;
   }
-  $("appName").textContent = CFG.appName;
   document.title = CFG.appName;
 
   // ---------- Início ----------
   if (!loadCached()) { apply(""); setStatus("Carregando…"); }
   render();
-  sync();
+  activateFromHash().finally(sync);
   window.addEventListener("online", sync);
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

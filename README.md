@@ -1,13 +1,18 @@
 # Setlist
 
-App de celular para consultar o repertório da banda durante o show: cada música com tom, solo, timbre, modo da ToneX e observações. Os dados vêm de uma planilha do Google Sheets e o app funciona **offline** (PWA).
+App de celular para consultar o repertório da banda durante o show, com uma visão para cada função (guitarra, bateria e voz). Os dados vêm de uma planilha do Google Sheets e o app funciona **offline** (PWA).
 
 ## Funcionalidades
 
-- **Lista**: todas as músicas numeradas, com busca pelo nome (ignora acentos) e o tom ao lado.
-- **Palco**: uma música por tela. Título grande, TOM em destaque e SOLO / TIMBRE / MODO logo abaixo, com OBS por último.
+- **Perfis**: o seletor no topo alterna entre 🎸 Guitarra, 🥁 Bateria e 🎤 Voz. Cada perfil mostra só as colunas que interessam àquela função. Um link como `?perfil=bateria` abre o app direto no perfil.
+  - **Guitarra**: TOM em destaque. SOLO, TIMBRE e MODO logo abaixo, e depois OBS.
+  - **Bateria**: BPM em destaque. Tocar no BPM liga um **pulso visual** no andamento da música. Abaixo ficam TOM e DURAÇÃO, o botão **TAP** (tap tempo) e OBS BATERIA.
+  - **Voz**: TOM e a LETRA em texto grande.
+- **Lista**: todas as músicas numeradas, com busca pelo nome (ignora acentos) e o destaque principal do perfil ao lado.
+- **Palco**: uma música por tela, com o título grande.
   - Navegação: deslizar para os lados, botões ‹ › ou teclado/pedal Bluetooth (setas, PageUp/PageDown, espaço).
-- **Cores dos modos da ToneX**: Stomp (azul), Scene (roxo), Preset (verde). Aparecem na faixa do topo, no bloco MODO e na tarja da lista.
+  - Se a música tiver a coluna VIDEO, aparece o botão **▶ Ouvir no YouTube**.
+- **Cores dos modos da ToneX** (perfil Guitarra): Stomp (azul), Scene (roxo), Preset (verde). Aparecem na faixa do topo, no bloco MODO e na tarja da lista.
 - **Zoom** (A− / A+): ajusta o tamanho do texto, que fica salvo no aparelho.
 - **Offline**: o app fica salvo no aparelho, e a última versão da planilha também. Quando há internet, ele sincroniza sozinho (ou pelo botão ⟳).
 
@@ -24,11 +29,12 @@ Sem dependências nem build: HTML, CSS e JavaScript puro.
 | Arquivo | Função |
 |---|---|
 | `index.html` | Estrutura das telas (lista e palco) |
-| `app.js` | Leitura do CSV, cache, busca, navegação e zoom |
+| `app.js` | Leitura do CSV, cache, perfis, busca, navegação, zoom e tap tempo |
 | `style.css` | Tema escuro de alto contraste |
-| `config.js` | URL da planilha, colunas e cores dos modos |
+| `config.js` | URL da planilha, perfis, colunas e cores dos modos |
 | `sw.js` | Service Worker (uso offline) |
 | `manifest.webmanifest` + ícones | Instalação como app |
+| `apps-script/Code.gs` | Script da planilha: salvar BPM com senha e log |
 
 ## Planilha
 
@@ -38,11 +44,97 @@ A primeira linha da planilha é o cabeçalho. As colunas são reconhecidas pelo 
 |---|---|
 | `#` | Número da música |
 | `MÚSICA` | Título (também é o campo da busca) |
-| `TOM` | Destaque grande |
-| `SOLO`, `TIMBRE`, `MODO` | Destaques menores. O MODO define a cor |
-| `OBS` e outras | Texto abaixo dos destaques. ` \| ` vira quebra de linha |
+| `TOM` | Guitarra e Voz: destaque grande. Bateria: destaque menor |
+| `SOLO`, `TIMBRE`, `MODO` | Guitarra: destaques menores. O MODO define a cor |
+| `OBS` | Guitarra: observações |
+| `BPM` | Bateria: destaque grande e pulso visual |
+| `DURAÇÃO` | Bateria: destaque menor |
+| `OBS BATERIA` | Bateria: observações |
+| `LETRA` | Voz: letra da música |
+| `OBS VOZ` | Voz: observações |
+| `VIDEO` | Todos: botão "▶ Ouvir" (aceita o link ou o ID do vídeo do YouTube) |
 
-Para ajustar nomes de colunas, cores ou quais destaques ficam grandes, edite `config.js`.
+Em OBS, ` | ` vira quebra de linha. Colunas que não estão em nenhum perfil ficam ocultas.
+
+Para ajustar o que cada perfil mostra, edite `profiles` em `config.js`. Os nomes das colunas ficam sem acento e em minúsculas. Nomes de colunas fixas e cores dos modos também são configurados nesse arquivo.
+
+## Edição pelo app (salvar BPM na planilha)
+
+No perfil Bateria, quem tem acesso vê o botão **"Salvar N na planilha"** depois de medir no TAP. O app envia o valor a um Google Apps Script colado na própria planilha (`apps-script/Code.gs`). O script:
+- só aceita pedidos com uma **senha ativa** da aba **Acessos**;
+- só altera a coluna **BPM** e só aceita valores entre 40 e 250;
+- encontra a música pelo `#` (ou, se o `#` estiver vazio, pelo título);
+- registra cada alteração na aba **Log**: data, quem alterou, música, valor antigo e valor novo.
+
+Nem a senha nem a URL do script ficam no código do app. Cada pessoa recebe um **link de ativação**, e a senha fica guardada só no celular dela. Sem internet, o ajuste entra numa fila e é enviado quando a conexão voltar.
+
+### Instalação (uma vez)
+
+1. Na planilha, abra **Extensões → Apps Script**.
+2. Apague o conteúdo de `Código.gs`, cole o conteúdo de `apps-script/Code.gs` e ajuste no topo:
+   - `APP_URL`: o link do app no GitHub Pages;
+   - `SHEET_REPERTORIO`: o nome da aba das músicas.
+3. Salve (💾).
+4. Clique em **Implantar → Nova implantação**, escolha o tipo ⚙ **App da Web** e configure:
+   - **Executar como:** Eu;
+   - **Quem pode acessar:** Qualquer pessoa.
+
+   Depois clique em **Implantar** e autorize com a sua conta. O Google mostra um aviso de "app não verificado": clique em **Avançado → Acessar (não seguro)**. O aviso aparece porque o script é seu e não foi publicado na loja do Google.
+5. Recarregue a planilha. Vai aparecer o menu **Setlist**.
+
+**"Qualquer pessoa"** significa que qualquer um pode *chamar* o script. Mesmo assim, o script recusa todo pedido que não traga uma senha ativa da aba Acessos.
+
+### Dar e tirar acesso
+
+- **Dar acesso:** use **Setlist → Novo acesso…** e digite o nome da pessoa. O script cria a linha na aba **Acessos** e mostra o link de ativação. Envie o link no privado. A pessoa abre o link uma vez no celular, e o app mostra "✎ Edição ativada para Nome".
+- **Reenviar o link:** use **Setlist → Ver link de ativação de um acesso…**.
+- **Tirar acesso:** na aba **Acessos**, mude ATIVO para **NÃO** ou apague a linha. Vale na hora.
+- **Em um celular específico:** no perfil Bateria, toque em "desativar neste celular".
+
+**Atenção:** no "Publicar na Web", publique **somente a aba Repertório**, nunca o "Documento inteiro". Assim a aba Acessos não fica pública.
+
+### Atualizar o script
+
+Depois de alterar o código no editor do Apps Script, vá em **Implantar → Gerenciar implantações → ✏️ → Versão: Nova versão → Implantar**. Assim a URL continua a mesma e os links de ativação continuam valendo.
+
+## Extração automática de BPM
+
+O BPM de cada música pode ser estimado a partir da playlist do YouTube da banda. Os scripts ficam na pasta `tools/` do projeto, fora deste repositório. Eles baixam só o áudio, extraem o "envelope rítmico" de cada música e apagam o áudio em seguida.
+
+```bash
+# 1. Uma vez: cria o ambiente Python isolado (tools/.venv) com yt-dlp, librosa e av
+python3 tools/bootstrap.py
+
+# 2. Lista os vídeos da playlist (só metadados)
+python3 tools/run.py tools/playlist.py "<URL_DA_PLAYLIST>" tools/out/playlist.json
+
+# 3. Baixa o áudio, extrai os envelopes rítmicos e apaga o áudio.
+#    Retoma de onde parou e só processa vídeos novos.
+python3 tools/run.py tools/bpm.py tools/out/playlist.json tools/out/feat
+
+# 4. Estima o BPM (rápido, não baixa nada; pode rodar quantas vezes quiser)
+python3 tools/run.py tools/bpm_analyze.py tools/out/playlist.json tools/out/feat tools/out/bpm.csv
+```
+
+O resultado `tools/out/bpm.csv` traz, para cada música, o **BPM sugerido**, uma **alternativa** e a **confiança**. Para preencher a planilha, cole os valores na coluna `BPM` seguindo a ordem da playlist, que é a mesma da planilha.
+
+**Calibração.** No forró, a zabumba (3-3-2) cria picos rítmicos em proporções 2:1 e 3:2, e o detector sozinho não sabe qual deles a banda conta. A análise pontua cada andamento pelo próprio pulso, pelo dobro e pela metade, e busca só na faixa **75–140 BPM**. Essa faixa foi calibrada com 5 músicas medidas pelo baterista, e o detector acertou todas:
+
+| Música | Medido | Detectado |
+|---|---|---|
+| Fernandinha - Pode Me Torturar | 108 | 108 |
+| Eclipse Total | ~97 | 96 |
+| Banda Líbanos - Brigas | 89 | 89 |
+| Limão com Mel - Minha Sereia | ~130 | 129 |
+| Onde Canta o Sabiá | 92 | 92 |
+
+Para outra faixa, passe o mínimo e o máximo no fim do comando: `... tools/out/bpm.csv 80 150`.
+
+**Revisão.** Trate o valor como sugestão. Quando ele estiver errado, o certo costuma ser a alternativa, a uma proporção de 3:4. Confira com o **TAP** do perfil Bateria principalmente as músicas de confiança média e as que ficaram perto dos limites da faixa.
+
+**Observações**
+- O YouTube às vezes recusa um download (erro 403). Rodar o passo 3 de novo resolve, porque ele só tenta as músicas que faltam.
+- Os termos de uso do YouTube não permitem baixar conteúdo fora do próprio app. Aqui o áudio serve só para análise local e é apagado em seguida.
 
 ### Publicar a planilha
 
@@ -75,6 +167,32 @@ Ao mudar a lista de arquivos do app, atualize `ASSETS` em `sw.js` e aumente a ve
 
 ## Instalar no celular
 
-1. Abra o link do GitHub Pages no Chrome, com internet.
-2. Toque no menu ⋮ e escolha **Instalar app** (ou "Adicionar à tela inicial").
-3. Antes do show, sincronize com internet e teste em modo avião.
+Faça a instalação com internet. Depois disso, o app funciona sem internet.
+
+### Android
+
+1. Abra o link do app no **Chrome**.
+2. Toque nos **3 pontinhos ⋮**, no canto de cima à direita.
+3. Toque em **"Instalar app"**. Se essa opção não aparecer, toque em **"Adicionar à tela inicial"**.
+4. Confirme tocando em **"Instalar"**.
+5. Pronto: o ícone do **Setlist** aparece junto com os seus outros apps.
+
+### iPhone (iOS)
+
+1. Abra o link do app no **Safari**, o navegador da bússola azul.
+2. Toque no botão **Compartilhar**, o quadrado com uma seta para cima, na barra de baixo.
+3. Role a lista para baixo e toque em **"Adicionar à Tela de Início"**.
+4. Toque em **"Adicionar"**, no canto de cima à direita.
+5. Pronto: o ícone do **Setlist** aparece na tela inicial.
+
+### Antes do show
+
+1. Abra o app **com internet** e espere o rodapé mostrar **"Sincronizado"**.
+2. Para testar, ative o **modo avião**, feche o app e abra de novo. As músicas precisam aparecer.
+
+### Dúvidas comuns
+
+- **Não aparece "Instalar app" no Android:** confira se está usando o Chrome e se o link começa com `https://`.
+- **No iPhone não aparece "Adicionar à Tela de Início":** abra o link no Safari, não no Chrome nem no navegador do WhatsApp ou do Instagram. Se estiver dentro do WhatsApp, toque em ⋯ e depois em "Abrir no Safari".
+- **As músicas estão desatualizadas:** abra o app com internet e toque em **⟳**.
+- **Não precisa reinstalar** quando o app ou a planilha mudam. Ele se atualiza sozinho ao abrir com internet.

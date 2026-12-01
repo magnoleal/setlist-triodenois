@@ -10,26 +10,36 @@ window.SETLIST_CONFIG = {
     { name: "Repertório", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSVDyVcge_GS_MO3TgrsYOyfXP8RoJs4QWNCVZqNCXIORPBPKWkQR0cUEheCRNxRQ/pub?gid=345242603&single=true&output=csv" },
   ],
 
-  // Colunas detectadas pelo nome do cabeçalho (sem acento, minúsculas, regex).
-  // Ajuste se a sua planilha usar outros nomes.
+  // Colunas fixas, detectadas pelo nome do cabeçalho (sem acento, minúsculas, regex).
   columns: {
-    number:    /^(#|n|no|num|numero|ordem)$/,
-    title:     /^(musica|nome|titulo|song|cancao)/,
-    subtitle:  /^(artista|interprete|autor|banda|compositor)/,
-    // Exibidos como "chips" grandes no topo do detalhe (o 1º também aparece na lista):
-    highlight: /^(tom|solo|timbre|modo|key|bpm|andamento|capo|afinacao)/,
-    // Destaques que ficam no tamanho grande; os demais ficam menores:
-    bigHighlight: /^(tom|key)/,
+    number: /^(#|n|no|num|numero|ordem)$/,
+    title:  /^(musica|nome|titulo|song|cancao)/,
+    video:  /^(video|youtube|link)$/,   // vira o botão "▶ Ouvir"
   },
 
-  // Cores dos modos da ToneX (coluna MODO). Chave = início do valor, sem acento/minúsculas.
-  modeColumn: /^modo/,
+  // Perfis por função. Os nomes das colunas são escritos sem acento e em minúsculas.
+  //   big   → destaque grande (o 1º também aparece na lista, à direita)
+  //   small → destaques menores, na linha de baixo
+  //   body  → textos abaixo dos destaques
+  // Colunas que não estão no perfil ficam ocultas.
+  profiles: {
+    guitarra: { label: "🎸 Guitarra", big: ["tom"], small: ["solo", "timbre", "modo"], body: ["obs"], tonex: true },
+    bateria:  { label: "🥁 Bateria",  big: ["bpm"], small: ["tom", "duracao"], body: ["obs bateria"], tap: true },
+    voz:      { label: "🎤 Voz",      big: ["tom"], small: [], body: ["obs voz", "letra"] },
+  },
+  defaultProfile: "guitarra",
+
+  // Colunas exibidas como letra de música (texto maior, sem rótulo).
+  lyricsColumns: ["letra"],
+
+  // Cores dos modos da ToneX (coluna MODO), só no perfil com tonex: true.
+  modeColumn: "modo",
   modes: {
     stomp:  { color: "#35B3F1", text: "#000000" }, // azul
     scene:  { color: "#756CE6", text: "#000000" }, // roxo
     preset: { color: "#3AFF43", text: "#000000" }, // verde
   },
 
-  // Em textos longos (OBS), " | " vira quebra de linha.
+  // Em textos (OBS), " | " vira quebra de linha.
   lineSeparator: " | ",
 };

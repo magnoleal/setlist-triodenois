@@ -30,6 +30,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 .appname { flex: 1; margin: 0; font-size: 1.1rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .source { flex: 1; min-height: 48px; background: var(--chip-bg); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; font-weight: 700; }
+.profile { min-width: 0; font-size: .9rem; }
 .iconbtn {
   min-width: 48px; min-height: 48px; padding: 0 12px;
   background: var(--chip-bg); border: 1px solid var(--line); border-radius: 10px;
@@ -91,6 +92,40 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .chip.modechip { background: var(--mode); border-color: var(--mode); }
 .chip.modechip .k, .chip.modechip .v { color: var(--mode-text); }
 .chip.modechip .k { opacity: .8; }
+/* Bateria: pulso visual no BPM + tap tempo */
+.stage.pulsing { animation: beat var(--beat, 1s) infinite; }
+.stage.pulsing .bpmchip { animation: beatchip var(--beat, 1s) infinite; }
+@keyframes beat { 0%, 12% { border-top-color: var(--accent); } 13%, 100% { border-top-color: #333; } }
+@keyframes beatchip { 0%, 12% { background: var(--accent); color: #000; } 13%, 100% { background: var(--chip-bg); color: var(--accent); } }
+.stage.pulsing .bpmchip .v, .stage.pulsing .bpmchip .k { color: inherit; }
+.bpmchip { cursor: pointer; }
+.tapbox { display: flex; align-items: center; justify-content: center; gap: .8em; margin: 0 0 1.2em; }
+.tapbtn {
+  min-width: 7em; min-height: 3.2em; border-radius: .8em;
+  background: var(--chip-bg); border: 2px solid var(--fg); font-weight: 800; font-size: 1em;
+  touch-action: manipulation; user-select: none;
+}
+.tapbtn:active { background: var(--fg); color: var(--bg); }
+.tapv { font-size: 1.2em; font-weight: 700; min-width: 6em; font-variant-numeric: tabular-nums; }
+
+/* Edição (salvar BPM) */
+.editbox { margin: -.4em 0 1.2em; }
+.savebtn {
+  min-height: 3em; padding: 0 1.2em; border-radius: .8em; font-weight: 800; font-size: .95em;
+  background: var(--accent); color: #000; border: 0;
+}
+.savebtn:disabled { background: var(--chip-bg); color: var(--muted); border: 1px solid var(--line); }
+.edinfo { margin-top: .5em; font-size: .75em; color: var(--muted); }
+.linkbtn { background: none; border: 0; padding: .3em 0; color: var(--muted); text-decoration: underline; font-size: inherit; }
+
+/* Voz: letra */
+.field.lyrics .v { font-size: 1.35em; line-height: 1.5; }
+
+.listen {
+  display: inline-block; margin-top: .5em; padding: .6em 1.1em; border-radius: .7em;
+  border: 1px solid var(--line); background: var(--chip-bg); color: var(--fg); text-decoration: none; font-weight: 700; font-size: .9em;
+}
+
 .field { margin-bottom: 1em; }
 .field .k { font-size: .7em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .field .v { font-size: 1.15em; white-space: pre-wrap; word-break: break-word; }
