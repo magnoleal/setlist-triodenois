@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <title>Setlist</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <select id="source" class="source" aria-label="Setlist" hidden></select>
+    <h1 id="appName" class="appname">Setlist</h1>
+    <button id="zoomOut" class="iconbtn zoom" aria-label="Diminuir texto">A−</button>
+    <button id="zoomIn" class="iconbtn zoom" aria-label="Aumentar texto">A+</button>
+    <button id="sync" class="iconbtn" aria-label="Sincronizar">⟳</button>
+    <button id="toggle" class="iconbtn mode" aria-label="Alternar modo">Palco</button>
+  </header>
+
+  <main>
+    <!-- LISTA -->
+    <section id="listView" class="view">
+      <div class="searchwrap">
+        <input id="search" type="search" placeholder="Buscar música…" autocomplete="off" enterkeyhint="search">
+      </div>
+      <ol id="list" class="list"></ol>
+      <p id="empty" class="empty" hidden></p>
+    </section>
+
+    <!-- PALCO / DETALHE -->
+    <section id="stageView" class="view" hidden>
+      <div id="stage" class="stage"></div>
+      <nav class="stagenav">
+        <button id="prev" class="navbtn" aria-label="Anterior">‹</button>
+        <span id="counter" class="counter"></span>
+        <button id="next" class="navbtn" aria-label="Próxima">›</button>
+      </nav>
+    </section>
+  </main>
+
+  <footer id="status" class="status"></footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
