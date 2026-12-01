@@ -256,6 +256,7 @@
     $("toggle").textContent = stageMode ? "Lista" : "Palco";
     if (!stageMode) metroStop();
     stageMode ? renderStage() : renderList();
+    keepAwake();
   }
 
   function setMode(m) { state.mode = m; LS.set("mode", m); render(); }
@@ -382,7 +383,7 @@
   // o pisca visual é disparado no mesmo instante de cada click.
   const ACCENT_EVERY = 4;
   const metro = { ctx: null, timer: null, next: 0, beat: 0, bpm: 0 };
-  let wakeLock = null;
+  let wakeLock = null, wakePending = false;
 
   function metroStart(bpm) {
     if (metro.timer && metro.bpm === bpm) return;   // já tocando neste andamento
@@ -394,14 +395,28 @@
     metro.bpm = bpm; metro.beat = 0;
     metro.next = metro.ctx.currentTime + 0.1;
     metro.timer = setInterval(metroSchedule, 25);
-    try { navigator.wakeLock?.request("screen").then((l) => { wakeLock = l; }).catch(() => {}); } catch {}
   }
 
   function metroStop() {
     if (metro.timer) clearInterval(metro.timer);
     metro.timer = null; metro.bpm = 0;
-    try { wakeLock?.release(); } catch {}
-    wakeLock = null;
+  }
+
+  // ---------- Tela sempre acesa no modo palco ----------
+  // O navegador solta o wake lock ao minimizar/trocar de app; ao voltar, pede de novo.
+  function keepAwake() {
+    const want = state.mode === "stage" && document.visibilityState === "visible";
+    if (want && !wakeLock && !wakePending && navigator.wakeLock) {
+      wakePending = true;
+      navigator.wakeLock.request("screen").then((l) => {
+        wakeLock = l;
+        l.addEventListener("release", () => { if (wakeLock === l) wakeLock = null; });
+        if (state.mode !== "stage") keepAwake();   // saiu do palco enquanto pedia
+      }).catch(() => {}).finally(() => { wakePending = false; });
+    } else if (!want && wakeLock) {
+      try { wakeLock.release(); } catch {}
+      wakeLock = null;
+    }
   }
 
   function metroSchedule() {
@@ -431,12 +446,7 @@
     setTimeout(() => s.classList.remove("beat", "accent"), 90);
   }
 
-  // Volta a tela: o navegador solta o wake lock ao minimizar; pede de novo.
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && metro.timer && !wakeLock) {
-      try { navigator.wakeLock?.request("screen").then((l) => { wakeLock = l; }).catch(() => {}); } catch {}
-    }
-  });
+  document.addEventListener("visibilitychange", keepAwake);
 
   // ---------- Tap tempo (perfil bateria) ----------
   let taps = [], tapBpm = 0;
