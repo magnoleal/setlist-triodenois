@@ -22,6 +22,7 @@
     pulse: false,      // metrônomo (perfil bateria)
     sound: LS.get("sound") ?? true,   // click sonoro do metrônomo
     tapped: {},        // BPM medido no TAP por música (só nesta sessão, neste aparelho)
+    sax: { soprano: "tenor", baritono: "alto" }[LS.get("sax")] || LS.get("sax") || "alto",   // tipo de sax (perfil sax)
   };
   const P = () => CFG.profiles[state.profile];
 
@@ -152,10 +153,34 @@
   const sheetBpm = (r) => { const c = r.cells.bpm; const n = c && parseFloat(c.v.replace(",", ".")); return n > 20 && n < 400 ? n : 0; };
   const tappedOf = (r) => state.tapped[`${r.num}|${norm(r.title)}`] || 0;
   const bpmOf = (r) => tappedOf(r) || sheetBpm(r);   // o TAP tem prioridade sobre a planilha
-  // Cópia da música para exibição, com o BPM do TAP no lugar do da planilha.
+  // ---------- Transposição (perfil sax) ----------
+  const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const MAJ = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];   // grafia mais comum de tonalidades
+  const MIN = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
+  // Transpõe cada nota do texto ("F#m / Bm" → "D#m / G#m"...). Palavras que não são notas ficam iguais.
+  function transpose(s, n) {
+    return s.replace(/\b([A-G])([#b♯♭]?)(m?)(?![a-zA-Z])/g, (_, l, acc, m) => {
+      const pc = (PC[l] + (/[#♯]/.test(acc) ? 1 : /[b♭]/.test(acc) ? -1 : 0) + n + 24) % 12;
+      return (m ? MIN : MAJ)[pc] + m;
+    });
+  }
+  const saxType = () => CFG.saxTypes.find((t) => t.id === state.sax) || CFG.saxTypes[0];
+
+  // Cópia da música para exibição: BPM do TAP no lugar do da planilha e, no perfil sax, tom transposto.
   function viewOf(r) {
     const t = tappedOf(r);
-    return t ? { ...r, cells: { ...r.cells, bpm: { k: "BPM (TAP)", v: String(t) } } } : r;
+    let cells = t ? { ...r.cells, bpm: { k: "BPM (TAP)", v: String(t) } } : r.cells;
+    if (P().transpose && r.cells.tom) {
+      const s = saxType();
+      cells = { ...cells, tom: { k: "Tom do sax", v: transpose(r.cells.tom.v, s.shift) },
+        "tom real": { k: "Tom real", v: r.cells.tom.v } };
+    }
+    return cells === r.cells ? r : { ...r, cells };
+  }
+
+  function saxPicker() {
+    return `<div class="saxsel">${CFG.saxTypes.map((t) =>
+      `<button data-sax="${t.id}"${t.id === saxType().id ? ` class="on"` : ""}>${esc(t.label)}</button>`).join("")}</div>`;
   }
 
   function filter() {
@@ -173,7 +198,7 @@
     const ol = $("list");
     ol.innerHTML = state.filtered.map((i) => {
       const r = state.rows[i];
-      const h = pick(r, P().big)[0];
+      const h = pick(viewOf(r), P().big)[0];
       return `<li data-i="${i}"${modeStyle(r)}><span class="num">${esc(r.num)}</span><span class="txt"><div class="t">${esc(r.title)}</div></span>${h ? `<span class="h">${esc(h.v)}</span>` : ""}</li>`;
     }).join("");
     const empty = $("empty");
@@ -187,7 +212,7 @@
     return `<div class="chips">${items.map(({ key, k, v }) => {
       const isMode = key === CFG.modeColumn && tonex(r);
       const isBpm = key === "bpm" && P().tap && bpmOf(r);
-      return `<div class="chip${cls}${isMode ? " modechip" : ""}${isBpm ? " bpmchip" : ""}"${isBpm ? ` id="bpmChip" role="button" aria-label="Ligar/desligar pulso"` : ""}>` +
+      return `<div class="chip${cls}${isMode ? " modechip" : ""}${isBpm ? " bpmchip" : ""}${key === "tom real" ? " mutedchip" : ""}"${isBpm ? ` id="bpmChip" role="button" aria-label="Ligar/desligar pulso"` : ""}>` +
         `<span class="k"${isBpm ? ` id="bpmLbl"` : ""}>${esc(k)}${isBpm ? (state.pulse ? " · metrônomo ON" : " · toque p/ metrônomo") : ""}</span>` +
         `<span class="v"${isBpm ? ` id="bpmVal"` : ""}>${esc(v)}</span></div>`;
     }).join("")}</div>`;
@@ -207,6 +232,7 @@
       `<div class="numtag">#${esc(r.num)}</div><h2>${esc(r.title)}</h2>` +
       chipRow(r, pick(viewOf(r), p.big), "") +
       chipRow(r, pick(viewOf(r), p.small), " small") +
+      (p.transpose ? saxPicker() : "") +
       (p.tap ? `<div class="tapbox"><button id="tap" class="tapbtn">TAP</button><span id="tapv" class="tapv">${tapBpm ? `${tapBpm} BPM` : "toque no ritmo"}</span>` +
         revertBtn(r) + soundBtn() + `</div>` + editorBox() : "") +
       pick(r, p.body).map(({ key, k, v }) => (CFG.lyricsColumns || []).includes(key)
@@ -269,10 +295,7 @@
     try { return JSON.parse(txt); }
     catch { throw Object.assign(new Error(`HTTP ${res.status}`), { kind: "script" }); }
   }
-  const SCRIPT_ERR_BASE = "⚠ O script da planilha não respondeu. Confira a implantação (Quem pode acessar: Qualquer pessoa)";
-  const DEV_ERR = "⚠ Link de ativação com URL de teste (/dev). Peça um link novo (Setlist → Ver link de ativação)";
-  // Link gerado com a URL /dev só funciona para editores logados: avisa de forma específica.
-  const scriptErr = () => (/\/dev(\?|$)/.test((editor() || {}).u || "") ? DEV_ERR : SCRIPT_ERR_BASE);
+  const scriptErr = () => "⚠ O script da planilha não respondeu. Tente de novo mais tarde";
 
   let notice = "";   // mensagem de ativação, mostrada no lugar do "Sincronizado"
   function activateFromHash() {
@@ -461,11 +484,9 @@
   function editorBox() {
     const ed = editor();
     if (!ed) return `<div class="editbox"><button id="edPaste" class="linkbtn">✎ Ativar edição (colar link de ativação)</button></div>`;
-    const sid = (ed.u.match(/\/s\/([\w-]+)\//) || [])[1] || "";
     return `<div class="editbox">` +
       `<button id="saveBpm" class="savebtn"${tapBpm ? "" : " disabled"}>${tapBpm ? `Salvar ${tapBpm} na planilha` : "Use o TAP para medir"}</button>` +
-      `<div class="edinfo">✎ edição: ${esc(ed.name || "ativando…")}${queue().length ? ` · ${queue().length} na fila` : ""}` +
-      ` · script …${esc(sid.slice(-6))}<br>` +
+      `<div class="edinfo">✎ edição: ${esc(ed.name || "ativando…")}${queue().length ? ` · ${queue().length} na fila` : ""}<br>` +
       `<button id="edPaste" class="linkbtn">colar novo link</button> · <button id="edOff" class="linkbtn">desativar neste celular</button></div>` +
       `</div>`;
   }
@@ -483,6 +504,8 @@
   };
   $("stage").addEventListener("click", (e) => {
     if (e.target.closest("#bpmChip")) { state.pulse = !state.pulse; renderStage(); }
+    const sx = e.target.closest("[data-sax]");
+    if (sx) { state.sax = sx.dataset.sax; LS.set("sax", state.sax); renderStage(); }
     if (e.target.closest("#revertBpm")) {
       const r = state.rows[state.current];
       if (r) { delete state.tapped[rowKey(r)]; resetTap(); renderStage(); }

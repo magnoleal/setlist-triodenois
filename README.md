@@ -4,11 +4,12 @@ App de celular para consultar o repertório da banda durante o show, com uma vis
 
 ## Funcionalidades
 
-- **Perfis**: o seletor no topo alterna entre 🎸 Guitarra, 🥁 Bateria e 🎤 Voz. Cada perfil mostra só as colunas que interessam àquela função. Um link como `?perfil=bateria` abre o app direto no perfil.
+- **Perfis**: o seletor no topo alterna entre 🎸 Guitarra, 🥁 Bateria, 🎤 Voz e 🎷 Sax. Cada perfil mostra só as colunas que interessam àquela função. Um link como `?perfil=bateria` abre o app direto no perfil.
   - **Guitarra**: TOM em destaque. SOLO, TIMBRE e MODO logo abaixo, e depois OBS.
   - **Bateria**: BPM em destaque. Tocar no BPM liga o **metrônomo**: click sonoro (🔊/🔇) e pisca da tela no andamento da música, com acento a cada 4 tempos. Enquanto ele está ligado, a tela não apaga. No iPhone, a chave de silencioso corta o som.
     - O **TAP** mede o andamento e já ajusta o BPM da música, que passa a aparecer como "BPM (TAP)" e o metrônomo acompanha. O ajuste vale só naquele celular e até fechar o app. O link "↺ voltar para o BPM da planilha" desfaz. Para gravar na planilha, é preciso ter acesso de edição (veja "Edição pelo app"). Abaixo ficam DURAÇÃO, o botão **TAP** (tap tempo) e OBS BATERIA.
   - **Voz**: TOM e a LETRA em texto grande.
+  - **Sax**: TOM já **transposto** para o sax escolhido (Alto / Barítono ou Tenor / Soprano, lembrado no celular), com o tom real discreto abaixo, depois OBS SAX. Sax em Mi♭ (alto e barítono): 3 semitons abaixo (Fm → Dm). Sax em Si♭ (soprano e tenor): 2 semitons acima (Fm → Gm). A lista também mostra o tom transposto.
 - **Lista**: todas as músicas numeradas, com busca pelo nome (ignora acentos) e o destaque principal do perfil ao lado.
 - **Palco**: uma música por tela, com o título grande.
   - Navegação: deslizar para os lados, botões ‹ › ou teclado/pedal Bluetooth (setas, PageUp/PageDown, espaço).

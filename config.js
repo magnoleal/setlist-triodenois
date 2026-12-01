@@ -26,8 +26,17 @@ window.SETLIST_CONFIG = {
     guitarra: { label: "🎸 Guitarra", big: ["tom"], small: ["solo", "timbre", "modo"], body: ["obs"], tonex: true },
     bateria:  { label: "🥁 Bateria",  big: ["bpm"], small: ["duracao"], body: ["obs bateria"], tap: true },
     voz:      { label: "🎤 Voz",      big: ["tom"], small: [], body: ["obs voz", "letra"] },
+    // transpose: o TOM aparece já transposto para o sax escolhido; "tom real" mostra o tom da banda.
+    sax:      { label: "🎷 Sax",      big: ["tom"], small: ["tom real"], body: ["obs sax"], transpose: true },
   },
   defaultProfile: "guitarra",
+
+  // Instrumentos transpositores (perfil sax): semitons somados ao tom real.
+  // Mi♭ (alto, barítono): 3 semitons abaixo. Si♭ (soprano, tenor): 2 semitons acima.
+  saxTypes: [
+    { id: "alto",  label: "Alto / Barítono", shift: -3 },
+    { id: "tenor", label: "Tenor / Soprano", shift: 2 },
+  ],
 
   // Colunas exibidas como letra de música (texto maior, sem rótulo).
   lyricsColumns: ["letra"],
