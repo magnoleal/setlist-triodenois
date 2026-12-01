@@ -269,7 +269,10 @@
     try { return JSON.parse(txt); }
     catch { throw Object.assign(new Error(`HTTP ${res.status}`), { kind: "script" }); }
   }
-  const SCRIPT_ERR = "⚠ O script da planilha não respondeu. Confira a implantação (Quem pode acessar: Qualquer pessoa)";
+  const SCRIPT_ERR_BASE = "⚠ O script da planilha não respondeu. Confira a implantação (Quem pode acessar: Qualquer pessoa)";
+  const DEV_ERR = "⚠ Link de ativação com URL de teste (/dev). Peça um link novo (Setlist → Ver link de ativação)";
+  // Link gerado com a URL /dev só funciona para editores logados: avisa de forma específica.
+  const scriptErr = () => (/\/dev(\?|$)/.test((editor() || {}).u || "") ? DEV_ERR : SCRIPT_ERR_BASE);
 
   let notice = "";   // mensagem de ativação, mostrada no lugar do "Sincronizado"
   async function activateFromHash() {
@@ -287,7 +290,7 @@
       if (r.ok) { LS.set("editor", { u: cfg.u, k: cfg.k, name: r.name }); notice = `✎ Edição ativada para ${r.name}`; }
       else { LS.set("editor", null); notice = "⚠ Este acesso de edição está desativado"; }
     } catch (e) {
-      notice = e.kind === "offline" ? "Edição salva · será confirmada quando houver internet" : SCRIPT_ERR;
+      notice = e.kind === "offline" ? "Edição salva · será confirmada quando houver internet" : scriptErr();
     }
     render();
   }
@@ -314,7 +317,7 @@
         let r;
         try { r = await api({ action: "setBpm", num: it.num, title: it.title, bpm: it.bpm }); }
         catch (e) {
-          setStatus(e.kind === "offline" ? `Sem internet · ${q.length} ajuste(s) aguardando envio` : `${SCRIPT_ERR} · ${q.length} na fila`, true);
+          setStatus(e.kind === "offline" ? `Sem internet · ${q.length} ajuste(s) aguardando envio` : `${scriptErr()} · ${q.length} na fila`, true);
           return;
         }
         if (r.denied) {

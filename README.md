@@ -82,6 +82,7 @@ Nem a senha nem a URL do script ficam no código do app. Cada pessoa recebe um *
 
    Depois clique em **Implantar** e autorize com a sua conta. O Google mostra um aviso de "app não verificado": clique em **Avançado → Acessar (não seguro)**. O aviso aparece porque o script é seu e não foi publicado na loja do Google.
 5. Recarregue a planilha. Vai aparecer o menu **Setlist**.
+6. Em **Implantar → Gerenciar implantações**, copie a **URL do app da Web**, que termina em `/exec`. Cole essa URL em **Setlist → Configurar URL do App da Web…**. Isso é necessário porque o Google às vezes informa ao script a URL de teste (`/dev`), que não funciona no app.
 
 **"Qualquer pessoa"** significa que qualquer um pode *chamar* o script. Mesmo assim, o script recusa todo pedido que não traga uma senha ativa da aba Acessos.
 

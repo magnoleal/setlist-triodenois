@@ -21,7 +21,32 @@ function onOpen() {
     .createMenu("Setlist")
     .addItem("Novo acesso…", "novoAcesso")
     .addItem("Ver link de ativação de um acesso…", "verLink")
+    .addSeparator()
+    .addItem("Configurar URL do App da Web…", "configurarUrl")
     .addToUi();
+}
+
+// A URL /exec da implantação fica nas propriedades do script (não no código).
+// Motivo: ScriptApp.getService().getUrl() pode devolver a URL /dev (só para editores logados).
+function configurarUrl() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt("URL do App da Web",
+    "Cole a URL da implantação (Implantar → Gerenciar implantações → URL do app da Web).\nEla termina em /exec.",
+    ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const url = r.getResponseText().trim();
+  if (!/^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/.test(url)) {
+    return ui.alert("URL inválida. Ela deve começar com https://script.google.com/ e terminar em /exec.");
+  }
+  PropertiesService.getScriptProperties().setProperty("API_URL", url);
+  ui.alert("URL salva. Gere de novo os links de ativação (Setlist → Ver link de ativação) e reenvie.");
+}
+
+function apiUrl_() {
+  const saved = PropertiesService.getScriptProperties().getProperty("API_URL");
+  if (saved) return saved;
+  const u = ScriptApp.getService().getUrl();
+  return u && /\/exec$/.test(u) ? u : null;
 }
 
 function novoAcesso() {
@@ -45,9 +70,10 @@ function verLink() {
 }
 
 function mostrarLink_(nome, senha) {
-  const api = ScriptApp.getService().getUrl();
+  const api = apiUrl_();
   if (!api) {
-    return SpreadsheetApp.getUi().alert("Implante o script como App da Web antes (Implantar → Nova implantação).");
+    return SpreadsheetApp.getUi().alert(
+      "Configure antes a URL da implantação: Setlist → Configurar URL do App da Web… (a URL termina em /exec).");
   }
   const token = Utilities.base64EncodeWebSafe(JSON.stringify({ u: api, k: senha })).replace(/=+$/, "");
   const link = APP_URL + "#ativar=" + token;
