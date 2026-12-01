@@ -25,7 +25,7 @@ window.SETLIST_CONFIG = {
   profiles: {
     guitarra: { label: "🎸 Guitarra", big: ["tom"], small: ["solo", "timbre", "modo"], body: ["obs"], tonex: true },
     bateria:  { label: "🥁 Bateria",  big: ["bpm"], small: ["duracao"], body: ["obs bateria"], tap: true },
-    voz:      { label: "🎤 Voz",      big: ["tom"], small: [], body: ["obs voz", "letra"] },
+    voz:      { label: "🎤 Voz",      big: [], small: [], body: ["obs voz", "letra"], lyrics: true },
     // transpose: o TOM aparece já transposto para o sax escolhido; "tom real" mostra o tom da banda.
     sax:      { label: "🎷 Sax",      big: ["tom"], small: ["tom real"], body: ["obs sax"], transpose: true },
   },
@@ -40,6 +40,18 @@ window.SETLIST_CONFIG = {
 
   // Colunas exibidas como letra de música (texto maior, sem rótulo).
   lyricsColumns: ["letra"],
+
+  // Aba "Letras" (#, MÚSICA, LETRA) publicada como CSV à parte. Junta com o repertório pelo # (ou pelo nome).
+  // Deixe "" enquanto a aba não estiver publicada.
+  lyricsCsv: "https://docs.google.com/spreadsheets/d/e/2PACX-1vR0I4nOdXkkXaSLssEZBiyloTBO_hoc2d9q2eEr6R1Xq-n42CY4Y5wNOTPxwlHzp27j_80iqAr__uFg/pub?gid=904183688&single=true&output=csv",
+
+  // Marcações de quem canta dentro da letra: uma linha [Nil], [Cantor] ou [Todos] vale até a próxima.
+  // Qualquer outro [Texto] (ex.: [Refrão], [2x]) vira rótulo de parte. pick: aparece no seletor "Destacar".
+  voices: {
+    nil:    { label: "Nil",    color: "#ff5fa2", pick: true },
+    cantor: { label: "Cantor", color: "#4fc3ff", pick: true },
+    todos:  { label: "Todos",  color: "#ffd60a" },
+  },
 
   // Cores dos modos da ToneX (coluna MODO), só no perfil com tonex: true.
   modeColumn: "modo",

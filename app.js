@@ -23,6 +23,7 @@
     sound: LS.get("sound") ?? true,   // click sonoro do metrônomo
     tapped: {},        // BPM medido no TAP por música (só nesta sessão, neste aparelho)
     sax: { soprano: "tenor", baritono: "alto" }[LS.get("sax")] || LS.get("sax") || "alto",   // tipo de sax (perfil sax)
+    focus: LS.get("voiceFocus") || "todos",   // perfil voz: cantor destacado na letra
   };
   const P = () => CFG.profiles[state.profile];
 
@@ -93,7 +94,7 @@
   const cacheKey = () => `csv:${CFG.sources[state.sourceIdx]?.url}`;
 
   function apply(csvText) {
-    state.rows = applyOverrides(buildModel(csvText));
+    state.rows = applyOverrides(mergeLyrics(buildModel(csvText)));
     state.current = Math.min(LS.get(cacheKey() + ":cur") ?? 0, Math.max(0, state.rows.length - 1));
     filter();
     render();
@@ -131,12 +132,47 @@
       setStatus(notice || `Sincronizado · ${fmtDate(ts)} · ${state.rows.length} músicas`, notice.startsWith("⚠"));
       notice = "";
       flush();
+      syncLyrics(text);
     } catch (e) {
       const c = LS.get(cacheKey());
       setStatus(c ? `Offline · usando cópia de ${fmtDate(c.ts)}` : `Sem dados: ${e.message}`, true);
     } finally {
       btn.classList.remove("spinning");
     }
+  }
+
+  // ---------- Letras (aba separada) ----------
+  const lyricsKey = () => `csv:${CFG.lyricsCsv}`;
+
+  // Junta a letra em cells.letra de cada música, pelo # ou pelo nome.
+  function mergeLyrics(rows) {
+    const c = CFG.lyricsCsv && LS.get(lyricsKey());
+    if (!c) return rows;
+    const byNum = {}, byTitle = {};
+    for (const l of buildModel(c.text)) {
+      const v = l.cells.letra;
+      if (!v) continue;
+      byNum[l.num] = v; byTitle[l.search] = v;
+    }
+    for (const r of rows) {
+      const v = byNum[r.num] || byTitle[r.search];
+      if (v) r.cells.letra = { k: "Letra", v: v.v };
+    }
+    return rows;
+  }
+
+  // Falha nas letras não atrapalha o repertório: fica com a cópia salva.
+  async function syncLyrics(repertorio) {
+    if (!CFG.lyricsCsv) return;
+    try {
+      const res = await fetch(CFG.lyricsCsv + (CFG.lyricsCsv.includes("?") ? "&" : "?") + "_=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) return;
+      const text = await res.text();
+      if (/^\s*</.test(text)) return;
+      const old = LS.get(lyricsKey());
+      LS.set(lyricsKey(), { text, ts: Date.now() });
+      if (!old || old.text !== text) apply(repertorio);   // mantém a música atual (salva no aparelho)
+    } catch {}
   }
 
   // ---------- Render ----------
@@ -176,6 +212,87 @@
         "tom real": { k: "Tom real", v: r.cells.tom.v } };
     }
     return cells === r.cells ? r : { ...r, cells };
+  }
+
+  // ---------- Letra (perfil voz) ----------
+  // [Nil] / [Cantor] / [Todos] numa linha: quem canta daqui em diante. Outro [Texto] sozinho: rótulo de parte.
+  const TAG = /^\s*\[([^\]]+)\]\s*(.*)$/;
+  const voiceOf = (tag) => Object.keys(CFG.voices || {}).find((id) => id === norm(tag) || norm(CFG.voices[id].label) === norm(tag));
+  const hasVoices = (t) => t.split("\n").some((l) => { const m = l.match(TAG); return m && voiceOf(m[1]); });
+
+  function renderLyrics(text) {
+    const V = CFG.voices || {};
+    let out = "", open = false;
+    const start = (id) => {
+      if (open) out += "</div>";
+      const v = id && V[id];
+      const dim = state.focus !== "todos" && id && id !== state.focus && id !== "todos";
+      out += `<div class="voice${v ? "" : " novoice"}${dim ? " dim" : ""}"${v ? ` style="--vc:${esc(v.color)}"` : ""}>` +
+        (v ? `<span class="who">${esc(v.label)}</span>` : "");
+      open = true;
+    };
+    for (const line of text.trim().split("\n")) {
+      const m = line.match(TAG);
+      const vid = m && voiceOf(m[1]);
+      if (vid) { start(vid); if (m[2].trim()) out += `<div class="ln">${esc(m[2])}</div>`; continue; }
+      if (!open) start(null);
+      if (m && !m[2].trim()) out += `<div class="part">${esc(m[1])}</div>`;
+      else out += line.trim() ? `<div class="ln">${esc(line)}</div>` : `<div class="gap"></div>`;
+    }
+    return out + (open ? "</div>" : "");
+  }
+
+  function voicePicker() {
+    const opts = [["todos", "Todos"], ...Object.entries(CFG.voices || {}).filter(([, v]) => v.pick).map(([id, v]) => [id, v.label])];
+    return `<div class="saxsel voicesel"><span class="lbl">Destacar</span>${opts.map(([id, l]) =>
+      `<button data-focus="${id}"${state.focus === id ? ` class="on"` : ""}>${esc(l)}</button>`).join("")}</div>`;
+  }
+
+  // ---------- Rolagem automática da letra ----------
+  // Velocidade base: percorre a letra em ~3 min; o ajuste (−/+) fica salvo por música neste aparelho.
+  const scroll = { on: false, raf: 0, last: 0, pos: 0, base: 0, mul: 1 };
+  const speedOf = (r) => (LS.get("scrollSpeed") || {})[rowKey(r)] || 1;
+
+  function scrollBar(r) {
+    return `<div class="scrollbar"><button id="scSlow" aria-label="Mais devagar">−</button>` +
+      `<button id="scPlay" class="play">${scroll.on ? "⏸ Pausar" : "▶ Rolar letra"}</button>` +
+      `<button id="scFast" aria-label="Mais rápido">+</button><span id="scSpeed">${speedOf(r).toFixed(1)}x</span></div>`;
+  }
+
+  function scrollStart() {
+    const s = $("stage"), r = state.rows[state.current], lyr = s.querySelector(".field.lyrics");
+    if (!r || !lyr) return;
+    scroll.base = Math.max(200, lyr.offsetHeight) / 180;
+    scroll.mul = speedOf(r);
+    scroll.on = true; scroll.pos = s.scrollTop; scroll.last = 0;
+    const step = (t) => {
+      if (!scroll.on) return;
+      if (scroll.last) {
+        scroll.pos += scroll.base * scroll.mul * Math.min(100, t - scroll.last) / 1000;
+        s.scrollTop = scroll.pos;
+        if (s.scrollTop + s.clientHeight >= s.scrollHeight - 1) { scrollStop(); return; }   // chegou ao fim
+      }
+      scroll.last = t;
+      scroll.raf = requestAnimationFrame(step);
+    };
+    scroll.raf = requestAnimationFrame(step);
+    scrollLabel();
+  }
+  function scrollStop() { scroll.on = false; cancelAnimationFrame(scroll.raf); scrollLabel(); }
+  function scrollLabel() { const b = $("scPlay"); if (b) b.textContent = scroll.on ? "⏸ Pausar" : "▶ Rolar letra"; }
+  function scrollSpeed(delta) {
+    const r = state.rows[state.current];
+    if (!r) return;
+    const all = LS.get("scrollSpeed") || {};
+    scroll.mul = Math.min(3, Math.max(0.3, Math.round((speedOf(r) + delta) * 10) / 10));
+    all[rowKey(r)] = scroll.mul; LS.set("scrollSpeed", all);
+    $("scSpeed").textContent = `${scroll.mul.toFixed(1)}x`;
+  }
+
+  // Tela cheia para a letra: passou do título, mostra só a faixa compacta no topo.
+  function compactCheck() {
+    const s = $("stage"), h = s.querySelector("h2");
+    $("mini").classList.toggle("on", !!(P().lyrics && h && s.scrollTop > h.offsetTop + h.offsetHeight));
   }
 
   function saxPicker() {
@@ -228,6 +345,13 @@
     const p = P();
     const bpm = bpmOf(r);
     stage.style.setProperty("--beat", bpm ? `${60 / bpm}s` : "1s");
+    const lyr = p.lyrics && r.cells.letra;
+    stage.classList.toggle("lyricsmode", !!p.lyrics);
+    const sameSong = stage.dataset.key === rowKey(r) + "|" + state.profile;
+    const keepScroll = sameSong ? stage.scrollTop : 0;
+    if (!sameSong) scrollStop();
+    const tom = pick(viewOf(r), p.big)[0];
+    $("mini").innerHTML = `<b>#${esc(r.num)}</b> ${esc(r.title)}${tom ? ` · <span>${esc(tom.v)}</span>` : ""}`;
     stage.innerHTML =
       `<div class="numtag">#${esc(r.num)}</div><h2>${esc(r.title)}</h2>` +
       chipRow(r, pick(viewOf(r), p.big), "") +
@@ -235,14 +359,19 @@
       (p.transpose ? saxPicker() : "") +
       (p.tap ? `<div class="tapbox"><button id="tap" class="tapbtn">TAP</button><span id="tapv" class="tapv">${tapBpm ? `${tapBpm} BPM` : "toque no ritmo"}</span>` +
         revertBtn(r) + soundBtn() + `</div>` + editorBox() : "") +
+      (lyr && hasVoices(lyr.v) ? voicePicker() : "") +
       pick(r, p.body).map(({ key, k, v }) => (CFG.lyricsColumns || []).includes(key)
-        ? `<div class="field lyrics"><div class="v">${esc(v)}</div></div>`
+        ? `<div class="field lyrics">${renderLyrics(v)}</div>`
         : `<div class="field"><div class="k">${esc(k)}</div><div class="v">${linkify(v)}</div></div>`).join("") +
-      (r.video ? `<a class="listen" href="${esc(r.video)}" target="_blank" rel="noopener">▶ Ouvir no YouTube</a>` : "");
+      (p.lyrics && !lyr ? `<p class="nolyrics">Letra ainda não cadastrada.</p>` : "") +
+      (r.video ? `<a class="listen" href="${esc(r.video)}" target="_blank" rel="noopener">▶ Ouvir no YouTube</a>` : "") +
+      (lyr ? scrollBar(r) : "");
     const on = !!(state.pulse && bpm && p.tap);
     stage.classList.toggle("pulsing", on);
     if (on) metroStart(bpm); else metroStop();
-    stage.scrollTop = 0;
+    stage.dataset.key = rowKey(r) + "|" + state.profile;
+    stage.scrollTop = keepScroll;   // mesma música (ex.: trocou o destaque): não volta ao topo
+    compactCheck();
     $("counter").textContent = `${state.current + 1} / ${state.rows.length}`;
     $("prev").disabled = state.current <= 0;
     $("next").disabled = state.current >= state.rows.length - 1;
@@ -254,7 +383,7 @@
     $("listView").hidden = stageMode;
     $("stageView").hidden = !stageMode;
     $("toggle").textContent = stageMode ? "Lista" : "Palco";
-    if (!stageMode) metroStop();
+    if (!stageMode) { metroStop(); scrollStop(); }
     stageMode ? renderStage() : renderList();
     keepAwake();
   }
@@ -516,6 +645,11 @@
     if (e.target.closest("#bpmChip")) { state.pulse = !state.pulse; renderStage(); }
     const sx = e.target.closest("[data-sax]");
     if (sx) { state.sax = sx.dataset.sax; LS.set("sax", state.sax); renderStage(); }
+    const fc = e.target.closest("[data-focus]");
+    if (fc) { state.focus = fc.dataset.focus; LS.set("voiceFocus", state.focus); renderStage(); }
+    if (e.target.closest("#scPlay")) scroll.on ? scrollStop() : scrollStart();
+    if (e.target.closest("#scSlow")) scrollSpeed(-0.1);
+    if (e.target.closest("#scFast")) scrollSpeed(0.1);
     if (e.target.closest("#revertBpm")) {
       const r = state.rows[state.current];
       if (r) { delete state.tapped[rowKey(r)]; resetTap(); renderStage(); }
@@ -541,7 +675,10 @@
   // Toque mais preciso no TAP (sem atraso do click em alguns celulares).
   $("stage").addEventListener("pointerdown", (e) => {
     if (e.target.closest("#tap")) { e.preventDefault(); tap(); }
+    if (scroll.on && !e.target.closest(".scrollbar")) scrollStop();   // tocar na letra pausa a rolagem
   });
+  $("stage").addEventListener("wheel", () => { if (scroll.on) scrollStop(); }, { passive: true });
+  $("stage").addEventListener("scroll", compactCheck, { passive: true });
 
   // Zoom (A− / A+): escala lista e palco, salvo no aparelho.
   let zoom = LS.get("zoom") || 1;

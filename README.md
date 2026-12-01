@@ -9,7 +9,7 @@ App de celular para consultar o repertório da banda durante o show, com uma vis
   - **Guitarra**: TOM em destaque. SOLO, TIMBRE e MODO logo abaixo, e depois OBS.
   - **Bateria**: BPM em destaque. Tocar no BPM liga o **metrônomo**: click sonoro (🔊/🔇) e pisca da tela no andamento da música, com acento a cada 4 tempos. No iPhone, a chave de silencioso corta o som.
     - O **TAP** mede o andamento e já ajusta o BPM da música, que passa a aparecer como "BPM (TAP)" e o metrônomo acompanha. O ajuste vale só naquele celular e até fechar o app. O link "↺ voltar para o BPM da planilha" desfaz. Para gravar na planilha, é preciso ter acesso de edição (veja "Edição pelo app"). Abaixo ficam DURAÇÃO, o botão **TAP** (tap tempo) e OBS BATERIA.
-  - **Voz**: TOM e a LETRA em texto grande.
+  - **Voz**: a LETRA em texto grande, vinda da aba "Letras" (sem o TOM). Cada trecho mostra quem canta (**Nil**, **Cantor**, **Todos**) com uma cor, e o seletor **Destacar** apaga os trechos dos outros. **▶ Rolar letra** faz a rolagem automática, com velocidade − / + lembrada por música. Tocar na tela pausa. Ao rolar além do título, uma faixa fina no topo mostra número e nome.
   - **Sax**: TOM já **transposto** para o sax escolhido (Alto / Barítono ou Tenor / Soprano, lembrado no celular), com o tom real discreto abaixo, depois OBS SAX. Sax em Mi♭ (alto e barítono): 3 semitons abaixo (Fm → Dm). Sax em Si♭ (soprano e tenor): 2 semitons acima (Fm → Gm). A lista também mostra o tom transposto.
 - **Lista**: todas as músicas numeradas, com busca pelo nome (ignora acentos) e o destaque principal do perfil ao lado.
 - **Palco**: uma música por tela, com o título grande.
@@ -47,19 +47,37 @@ A primeira linha da planilha é o cabeçalho. As colunas são reconhecidas pelo 
 |---|---|
 | `#` | Número da música |
 | `MÚSICA` | Título (também é o campo da busca) |
-| `TOM` | Guitarra e Voz: destaque grande |
+| `TOM` | Guitarra e Sax: destaque grande |
 | `SOLO`, `TIMBRE`, `MODO` | Guitarra: destaques menores. O MODO define a cor |
 | `OBS` | Guitarra: observações |
 | `BPM` | Bateria: destaque grande e pulso visual |
 | `DURAÇÃO` | Bateria: destaque menor |
 | `OBS BATERIA` | Bateria: observações |
-| `LETRA` | Voz: letra da música |
+| `LETRA` | Voz: letra da música (prefira a aba "Letras", abaixo) |
 | `OBS VOZ` | Voz: observações |
 | `VIDEO` | Todos: botão "▶ Ouvir" (aceita o link ou o ID do vídeo do YouTube) |
 
 Em OBS, ` | ` vira quebra de linha. Colunas que não estão em nenhum perfil ficam ocultas.
 
 Para ajustar o que cada perfil mostra, edite `profiles` em `config.js`. Os nomes das colunas ficam sem acento e em minúsculas. Nomes de colunas fixas e cores dos modos também são configurados nesse arquivo.
+
+### Aba "Letras"
+
+As letras ficam numa aba própria, para não deixar as linhas do Repertório enormes:
+
+| `#` | `MÚSICA` | `LETRA` |
+|---|---|---|
+| Mesmo número do Repertório | Nome (usado se o # faltar) | A letra inteira numa célula (Ctrl+Enter quebra a linha) |
+
+Publique essa aba como um **segundo CSV** (Publicar na Web → aba Letras → CSV) e cole a URL em `lyricsCsv` no `config.js`. Se a aba Letras e a coluna LETRA do Repertório tiverem letra para a mesma música, vale a da aba.
+
+**Marcações na letra** (cada uma sozinha numa linha):
+- `[Nil]`, `[Cantor]`, `[Todos]`: quem canta a partir dali, até a próxima marcação. Cada um tem uma cor e no app dá para **destacar** um cantor (os trechos dos outros ficam apagados). Nomes e cores ficam em `voices` no `config.js`.
+- Qualquer outro texto entre colchetes, como `[Refrão]`, `[Ponte]` ou `[2x]`, vira um rótulo amarelo de parte.
+
+**Busca automática das letras:** `python3 tools/letras.py` busca cada música do Repertório no [LRCLIB](https://lrclib.net) (grátis, sem cadastro) e gera `tools/out/letras.csv`. Para importar na planilha: Arquivo → Importar → Upload → "Inserir nova página" → renomeie a aba para **Letras** e apague a coluna FONTE. O script mostra o que achou. Confira as marcadas como **CONFERIR** (ele achou outro artista ou outra versão) e complete as que faltarem. Com uma chave grátis do Vagalume (`VAGALUME_KEY=... python3 tools/letras.py`), ele usa o Vagalume quando o LRCLIB não achar. As marcações de quem canta são feitas à mão. Para corrigir uma música em todas as próximas execuções, use `tools/letras_correcoes.json`. Exemplos: `"3": {"artist": "Mara Pavanelly", "track": "Obsessão"}` busca outra versão, `"33": {"ok": true}` aceita o que o script achou, e `"7": {"manual": "<link>"}` pula a música para você colar a letra à mão.
+
+> As letras têm direito autoral. Elas ficam só na planilha e em `tools/out` (fora deste repositório). Não faça commit delas aqui.
 
 ## Edição pelo app (salvar BPM na planilha)
 

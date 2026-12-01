@@ -138,7 +138,48 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .saxsel button.on { background: var(--accent); color: #000; }
 
 /* Voz: letra */
-.field.lyrics .v { font-size: 1.35em; line-height: 1.5; }
+.stage { position: relative; }
+.field.lyrics { text-align: left; font-size: 1.35em; line-height: 1.45; max-width: 34em; margin: 0 auto 1em; }
+.field.lyrics .ln { overflow-wrap: break-word; }
+.stage.lyricsmode h2 { font-size: 1.55em; }   /* título só um pouco maior que a letra (1.35em) */
+.field.lyrics .gap { height: .7em; }
+.voice { border-left: 5px solid var(--vc, transparent); padding: .1em 0 .4em .6em; margin-bottom: .5em; transition: opacity .2s; }
+.voice.novoice { border-left: 0; padding-left: 0; }
+.voice .who { display: inline-block; font-size: .55em; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: #000; background: var(--vc); border-radius: .4em; padding: .1em .5em; margin-bottom: .2em; }
+.voice.dim { opacity: .35; }
+.part { color: var(--accent); font-weight: 800; text-transform: uppercase; font-size: .7em; letter-spacing: .06em; margin: .6em 0 .1em; }
+.voicesel { align-items: center; }
+.voicesel .lbl { padding: 0 .8em; font-size: .7em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.voicesel button { border-left: 1px solid var(--line); }
+.nolyrics { color: var(--muted); margin: 1.5em 0; }
+
+/* Rolagem automática: barra presa no rodapé da área da letra */
+.scrollbar {
+  position: sticky; bottom: -32px; margin: 1em -18px -32px; padding: .5em 12px calc(.5em + 32px);
+  display: flex; align-items: center; justify-content: center; gap: .5em;
+  background: linear-gradient(transparent, var(--bg) 35%);
+}
+.scrollbar button {
+  min-width: 2.8em; min-height: 2.8em; border-radius: .8em; font-weight: 800;
+  background: var(--chip-bg); border: 1px solid var(--line); font-size: .95em;
+}
+.scrollbar .play { padding: 0 1.2em; background: var(--accent); color: #000; border: 0; }
+.scrollbar span { min-width: 3em; font-size: .85em; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Tela cheia para a letra: faixa compacta fixa no topo depois de passar o título */
+/* Sobreposta ao topo do palco (fora da rolagem): aparecer/sumir não empurra a letra */
+#stageView { position: relative; }
+.mini {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 2; padding: .6em 18px;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+  font-weight: 800; text-transform: uppercase; font-size: calc(13.6px * var(--zoom, 1));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
+  visibility: hidden; pointer-events: none;
+}
+.mini.on { visibility: visible; }
+.mini b, .mini span { color: var(--accent); }
+.mini span { text-transform: none; }   /* tom: "Fm", não "FM" */
 
 .listen {
   display: inline-block; margin-top: .5em; padding: .6em 1.1em; border-radius: .7em;
