@@ -7,7 +7,7 @@ window.SETLIST_CONFIG = {
 
   // Uma ou mais abas publicadas como CSV. Com mais de uma, aparece um seletor.
   sources: [
-    { name: "Repertório", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSVDyVcge_GS_MO3TgrsYOyfXP8RoJs4QWNCVZqNCXIORPBPKWkQR0cUEheCRNxRQ/pub?gid=345242603&single=true&output=csv" },
+    { name: "Repertório", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vR0I4nOdXkkXaSLssEZBiyloTBO_hoc2d9q2eEr6R1Xq-n42CY4Y5wNOTPxwlHzp27j_80iqAr__uFg/pub?gid=345242603&single=true&output=csv" },
   ],
 
   // Colunas fixas, detectadas pelo nome do cabeçalho (sem acento, minúsculas, regex).
