@@ -358,9 +358,7 @@
     const stage = $("stage");
     const m = r && tonex(r);
     stage.style.setProperty("--mode", m ? m.color : "transparent");
-    stage.style.setProperty("--mode-text", m ? m.text : "inherit");
-    $("fullBtn").classList.toggle("below", !!m);   // faixa de cor da ToneX no topo: ⛶ desce para não encostar nela
-    if (!r) { stage.innerHTML = `<p class="empty">Nenhuma música.</p>`; $("counter").textContent = ""; return; }
+    stage.style.setProperty("--mode-text", m ? m.text : "inherit");    if (!r) { stage.innerHTML = `<p class="empty">Nenhuma música.</p>`; $("counter").textContent = ""; return; }
     const p = P();
     const bpm = bpmOf(r);
     stage.style.setProperty("--beat", bpm ? `${60 / bpm}s` : "1s");
