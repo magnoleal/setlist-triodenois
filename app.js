@@ -667,7 +667,7 @@
   // Trocar de música com o player aberto carrega a nova PAUSADA (o pedal nunca dispara som sem querer).
   const YTS = { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 };
   const player = { yt: null, ready: false, open: false, id: "", start: 0, url: "", playing: false,
-    autoplay: false, rate: 1, video: !!LS.get("playerVideo"), err: "", note: "", timer: 0, seeking: false, api: null };
+    autoplay: false, resume: false, rate: 1, video: !!LS.get("playerVideo"), err: "", note: "", timer: 0, seeking: false, api: null };
 
   function loadYtApi() {
     if (window.YT && window.YT.Player) return Promise.resolve();
@@ -708,12 +708,10 @@
         (player.url ? `<a href="${esc(player.url)}" target="_blank" rel="noopener" aria-label="Abrir no YouTube">↗ YouTube</a>` : "");
       return;
     }
-    el.innerHTML =
-      `<input id="pSeek" class="pseek" type="range" min="0" max="1" step="1" value="0" aria-label="Posição">` +
-      `<button data-p="back" aria-label="Voltar 10 segundos">−10s</button>` +
+    el.innerHTML =   // uma linha: ▶  ━━●── posição  tempo  1x  📺
       `<button data-p="play" class="pplay" aria-label="Tocar/pausar">${player.playing ? "⏸" : "▶"}</button>` +
-      `<button data-p="fwd" aria-label="Avançar 10 segundos">+10s</button>` +
-      `<span id="pTime" class="ptime"></span><span class="sp"></span>` +
+      `<input id="pSeek" class="pseek" type="range" min="0" max="1" step="1" value="0" aria-label="Posição">` +
+      `<span id="pTime" class="ptime"></span>` +
       `<button data-p="rate"${player.rate < 1 ? ` class="pon"` : ""} aria-label="Velocidade">${player.rate}x</button>` +
       `<button data-p="video"${player.video ? ` class="pon"` : ""} aria-label="Mostrar vídeo">📺</button>`;   // fechar: o próprio 🎧
     pTick();
@@ -812,7 +810,7 @@
   }
 
   function playerPause() {
-    player.autoplay = false;
+    player.autoplay = false; player.resume = false;
     if (player.playing) ytCall("pauseVideo");
   }
 
@@ -823,17 +821,24 @@
     listenUpdate();
   }
 
-  // Trocou de música com o player aberto: carrega a nova pausada.
+  // Trocou de música com o player aberto: carrega a nova. Se estava tocando, a nova já toca; se não, fica pausada.
+  // resume: passou por uma música sem vídeo enquanto tocava; a próxima com vídeo volta a tocar.
   function playerSong(r) {
     if (!player.open) return;
     const v = r && r.video;
-    if (!v || !v.id) { playerPause(); player.url = v ? v.url : ""; player.err = "Sem vídeo para esta música"; pctlRender(); return; }
-    player.err = ""; player.note = "";
-    if (v.id !== player.id) {
-      player.id = v.id; player.start = v.start; player.url = v.url; player.autoplay = false; player.playing = false;
-      if (player.ready) ytCall("cueVideoById", { videoId: v.id, startSeconds: v.start });
+    const go = player.playing || player.autoplay || player.resume;
+    if (!v || !v.id) {
+      playerPause(); player.resume = go;
+      player.url = v ? v.url : ""; player.err = "Sem vídeo para esta música"; pctlRender(); return;
     }
+    player.err = ""; player.note = ""; player.resume = false; player.autoplay = go;
+    if (v.id !== player.id) {
+      player.id = v.id; player.start = v.start; player.url = v.url; player.playing = false;
+      if (go) player.note = "carregando…";
+      if (player.ready) ytCall(go ? "loadVideoById" : "cueVideoById", { videoId: v.id, startSeconds: v.start });
+    } else if (go && !player.playing) ytCall("playVideo");
     pctlRender();
+    if (go) iosHint();
   }
 
   // ---------- Eventos ----------
@@ -906,10 +911,6 @@
     if (!player.ready) return;
     if (a === "play") {
       if (player.playing) playerPause(); else { player.autoplay = true; ytCall("playVideo"); iosHint(); }
-    }
-    if (a === "back" || a === "fwd") {
-      ytCall("seekTo", Math.max(0, (ytCall("getCurrentTime") || 0) + (a === "back" ? -10 : 10)), true);
-      setTimeout(pTick, 150);
     }
   });
   $("pctl").addEventListener("input", (e) => { if (e.target.id === "pSeek") { player.seeking = true; pTick(); } });
