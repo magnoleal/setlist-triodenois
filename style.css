@@ -199,7 +199,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .pctl .pon { background: var(--fg); color: #000; }
 .pctl input[type=range] { accent-color: var(--accent); margin: 0; }
 .pctl .ptime { font-size: .75em; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pctl .pmsg { flex: 1; font-size: .8em; color: var(--accent); text-align: left; }
+.pctl .pmsg { flex: 1; min-width: 0; font-size: .8em; color: var(--accent); text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* nunca quebra a barra */
+.pctl .ptime { flex: none; }
+.pctl .phint { background: var(--accent); color: #000; border-color: var(--accent); animation: phint 1s ease-in-out infinite alternate; }
+@keyframes phint { to { transform: scale(1.12); } }
 .pctl a { color: var(--muted); text-decoration: none; font-weight: 800; padding: 0 .3em; }
 .navmid { display: flex; align-items: center; gap: .6em; }
 .listenbtn {

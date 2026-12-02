@@ -667,7 +667,7 @@
   // Trocar de música com o player aberto carrega a nova PAUSADA (o pedal nunca dispara som sem querer).
   const YTS = { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 };
   const player = { yt: null, ready: false, open: false, id: "", start: 0, url: "", playing: false,
-    autoplay: false, resume: false, rate: 1, video: !!LS.get("playerVideo"), err: "", note: "", timer: 0, seeking: false, api: null };
+    autoplay: false, resume: false, hint: false, rate: 1, video: !!LS.get("playerVideo"), err: "", note: "", timer: 0, seeking: false, api: null };
 
   function loadYtApi() {
     if (window.YT && window.YT.Player) return Promise.resolve();
@@ -710,10 +710,12 @@
     }
     el.innerHTML =   // uma linha: ▶  ━━●── posição  tempo  1x  📺
       `<button data-p="play" class="pplay" aria-label="Tocar/pausar">${player.playing ? "⏸" : "▶"}</button>` +
-      `<input id="pSeek" class="pseek" type="range" min="0" max="1" step="1" value="0" aria-label="Posição">` +
-      `<span id="pTime" class="ptime"></span>` +
+      (player.hint
+        ? `<span class="pmsg">${player.video ? "Toque no vídeo para começar" : "Toque no 📺 e no vídeo"}</span>`
+        : `<input id="pSeek" class="pseek" type="range" min="0" max="1" step="1" value="0" aria-label="Posição">` +
+          `<span id="pTime" class="ptime"></span>`) +
       `<button data-p="rate"${player.rate < 1 ? ` class="pon"` : ""} aria-label="Velocidade">${player.rate}x</button>` +
-      `<button data-p="video"${player.video ? ` class="pon"` : ""} aria-label="Mostrar vídeo">📺</button>`;   // fechar: o próprio 🎧
+      `<button data-p="video" class="${player.video ? "pon" : ""}${player.hint && !player.video ? " phint" : ""}" aria-label="Mostrar vídeo">📺</button>`;   // fechar: o próprio 🎧
     pTick();
   }
 
@@ -778,10 +780,11 @@
   }
 
   // Alguns aparelhos (iPhone) só deixam começar com um toque no próprio vídeo.
+  // O aviso curto ocupa o lugar da barra de posição (inútil antes de tocar) e o 📺 fica destacado.
   function iosHint() {
     setTimeout(() => {
-      if (player.open && player.autoplay && !player.playing && !player.err) {
-        player.note = "não começou? toque em 📺 e no vídeo"; pTick();
+      if (player.open && player.autoplay && !player.playing && !player.err && !player.hint) {
+        player.hint = true; player.note = ""; pctlRender();
       }
     }, 3000);
   }
@@ -789,7 +792,7 @@
   function playerState(s) {
     const was = player.playing;
     if (s === YTS.PLAYING) {
-      player.playing = true; player.note = ""; player.autoplay = false;
+      player.playing = true; player.note = ""; player.autoplay = false; player.hint = false;
       if (ytCall("getPlaybackRate") !== player.rate) ytCall("setPlaybackRate", player.rate);
     } else if (s === YTS.PAUSED || s === YTS.ENDED || s === 5 || s === -1) {
       player.playing = false;
@@ -810,7 +813,7 @@
   }
 
   function playerPause() {
-    player.autoplay = false; player.resume = false;
+    player.autoplay = false; player.resume = false; player.hint = false;
     if (player.playing) ytCall("pauseVideo");
   }
 
@@ -831,7 +834,7 @@
       playerPause(); player.resume = go;
       player.url = v ? v.url : ""; player.err = "Sem vídeo para esta música"; pctlRender(); return;
     }
-    player.err = ""; player.note = ""; player.resume = false; player.autoplay = go;
+    player.err = ""; player.note = ""; player.resume = false; player.autoplay = go; player.hint = false;
     if (v.id !== player.id) {
       player.id = v.id; player.start = v.start; player.url = v.url; player.playing = false;
       if (go) player.note = "carregando…";
