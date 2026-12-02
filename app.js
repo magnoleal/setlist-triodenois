@@ -339,7 +339,7 @@
   }
 
   // Rótulo do botão do metrônomo (chip do BPM): curto, para o chip ficar estreito.
-  const metroLbl = () => (state.pulse ? "metrônomo ON" : "toque p/ metrônomo");
+  const metroLbl = () => (state.pulse ? "metrônomo ON" : "toque p/ ouvir");
 
   function chipRow(r, items, cls) {
     if (!items.length) return "";
