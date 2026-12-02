@@ -24,6 +24,7 @@
     tapped: {},        // BPM medido no TAP por música (só nesta sessão, neste aparelho)
     sax: { soprano: "tenor", baritono: "alto" }[LS.get("sax")] || LS.get("sax") || "alto",   // tipo de sax (perfil sax)
     focus: LS.get("voiceFocus") || "todos",   // perfil voz: cantor destacado na letra
+    full: false,       // tela cheia no palco (não fica salvo)
   };
   const P = () => CFG.profiles[state.profile];
 
@@ -358,6 +359,7 @@
     const m = r && tonex(r);
     stage.style.setProperty("--mode", m ? m.color : "transparent");
     stage.style.setProperty("--mode-text", m ? m.text : "inherit");
+    $("fullBtn").classList.toggle("below", !!m);   // faixa de cor da ToneX no topo: ⛶ desce para não encostar nela
     if (!r) { stage.innerHTML = `<p class="empty">Nenhuma música.</p>`; $("counter").textContent = ""; return; }
     const p = P();
     const bpm = bpmOf(r);
@@ -404,7 +406,7 @@
     $("listView").hidden = stageMode;
     $("stageView").hidden = !stageMode;
     $("toggle").textContent = stageMode ? "Lista" : "Palco";
-    if (!stageMode) { metroStop(); scrollStop(); playerPause(); }
+    if (!stageMode) { metroStop(); scrollStop(); playerPause(); if (state.full) setFull(false); }
     stageMode ? renderStage() : renderList();
     keepAwake();
   }
@@ -897,8 +899,57 @@
   // Toque mais preciso no TAP (sem atraso do click em alguns celulares).
   $("stage").addEventListener("pointerdown", (e) => {
     if (e.target.closest("#tap")) { e.preventDefault(); tap(); }
+    dt.down = { x: e.clientX, y: e.clientY, scrolling: scroll.on };
     if (scroll.on) scrollStop();   // tocar na letra pausa a rolagem
   });
+  // Duplo toque no palco (fora dos controles) liga/desliga a tela cheia. Feito com pointerup porque o
+  // dblclick por toque não é confiável no iPhone; o touch-action: pan-y do palco evita o zoom do navegador.
+  const dt = { down: null, last: null };
+  $("stage").addEventListener("pointerup", (e) => {
+    const d = dt.down; dt.down = null;
+    if (!d || e.target.closest("button, a, input, select, label, [role=button]") ||
+      Math.hypot(e.clientX - d.x, e.clientY - d.y) > 30) { dt.last = null; return; }   // controle ou arrastou
+    const now = performance.now(), l = dt.last;
+    if (l && now - l.t < 300 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 30) {
+      dt.last = null;
+      toggleFull();
+      if (l.scrolling) scrollStart();   // o 1º toque pausou a rolagem: retoma
+    } else dt.last = { t: now, x: e.clientX, y: e.clientY, scrolling: d.scrolling };
+  });
+
+  // ---------- Tela cheia ----------
+  // Some a barra de cima, a navegação e o rodapé; ficam a música, o player (se aberto) e a barra da letra.
+  // Onde existir (Android), usa também a tela cheia do sistema; o "voltar" do Android sai dela.
+  let sysFull = false;
+  function setFull(on) {
+    on = !!on && state.mode === "stage";
+    if (on === state.full) return;
+    state.full = on;
+    document.body.classList.toggle("full", on);
+    const b = $("fullBtn");
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-label", on ? "Sair da tela cheia" : "Tela cheia");
+    const el = document.documentElement, fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    try {
+      if (on && !fsEl) {
+        const req = el.requestFullscreen ? el.requestFullscreen({ navigationUI: "hide" }) : el.webkitRequestFullscreen && el.webkitRequestFullscreen();
+        sysFull = !!req || !!el.webkitRequestFullscreen;
+        if (req && req.catch) req.catch(() => { sysFull = false; });
+      } else if (!on && fsEl && sysFull) {
+        sysFull = false;
+        const ex = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen && document.webkitExitFullscreen();
+        if (ex && ex.catch) ex.catch(() => {});
+      }
+    } catch { sysFull = false; }
+    compactCheck();
+  }
+  const toggleFull = () => setFull(!state.full);
+  $("fullBtn").onclick = toggleFull;
+  const onFsChange = () => {
+    if (!(document.fullscreenElement || document.webkitFullscreenElement) && sysFull) { sysFull = false; setFull(false); }
+  };
+  document.addEventListener("fullscreenchange", onFsChange);
+  document.addEventListener("webkitfullscreenchange", onFsChange);
   $("lyricsbar").addEventListener("click", (e) => {
     if (e.target.closest("#scPlay")) scroll.on ? scrollStop() : scrollStart();
     if (e.target.closest("#scSlow")) scrollSpeed(-0.1);
@@ -945,6 +996,7 @@
   $("next").onclick = () => go(1);
   document.addEventListener("keydown", (e) => {
     if (state.mode !== "stage") return;
+    if (e.key === "Escape" && state.full) { setFull(false); return; }
     if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); go(1); }   // compatível com pedal Bluetooth
     if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); go(-1); }
   });
