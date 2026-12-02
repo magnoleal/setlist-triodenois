@@ -7,14 +7,14 @@ App de celular para consultar o repertório da banda durante o show, com uma vis
 - **Perfis**: o seletor no topo alterna entre 🎸 Guitarra, 🥁 Bateria, 🎤 Voz e 🎷 Sax. Cada perfil mostra só as colunas que interessam àquela função. Um link como `?perfil=bateria` abre o app direto no perfil.
 - **Tela sempre acesa**: no modo Palco a tela não apaga sozinha, em qualquer perfil. Na Lista, volta ao normal. Precisa de Android com Chrome atualizado ou iPhone com iOS 16.4 ou mais novo.
   - **Guitarra**: TOM em destaque. SOLO, TIMBRE e MODO logo abaixo, e depois OBS.
-  - **Bateria**: BPM em destaque. Tocar no BPM liga o **metrônomo**: click sonoro (🔊/🔇) e pisca da tela no andamento da música, com acento a cada 4 tempos. No iPhone, a chave de silencioso corta o som.
-    - O **TAP** mede o andamento e já ajusta o BPM da música, que passa a aparecer como "BPM (TAP)" e o metrônomo acompanha. O ajuste vale só naquele celular e até fechar o app. O link "↺ voltar para o BPM da planilha" desfaz. Para gravar na planilha, é preciso ter acesso de edição (veja "Edição pelo app"). Abaixo ficam DURAÇÃO, o botão **TAP** (tap tempo) e OBS BATERIA.
+  - **Bateria**: BPM em destaque. Tocar no BPM liga o **metrônomo**: click sonoro (🔊/🔇) e pisca da tela no andamento da música, com acento a cada 4 tempos. Ao trocar de música, o metrônomo desliga. No iPhone, a chave de silencioso corta o som.
+    - O **TAP** mede o andamento e já ajusta o BPM da música, e o metrônomo acompanha. Com o metrônomo ligado, o TAP também **encaixa o click no toque**: ouça a música (🎧), toque o TAP no tempo, começando no tempo 1, e o click se alinha. Os botões **− / +** ao lado do BPM ajustam de 1 em 1. O ajuste vale só naquele celular e até fechar o app. O link "↺ voltar para o BPM da planilha" desfaz. Para gravar na planilha, é preciso ter acesso de edição (veja "Edição pelo app"). Abaixo ficam DURAÇÃO, o botão **TAP** (tap tempo) e OBS BATERIA.
   - **Voz**: a LETRA em texto grande, vinda da aba "Letras" (sem o TOM). Cada trecho mostra quem canta (**Nil**, **Cantor**, **Todos**) com uma cor, e o seletor **Destacar** apaga os trechos dos outros. **▶ Rolar letra** faz a rolagem automática, com velocidade − / + lembrada por música. Tocar na tela pausa. Ao rolar além do título, uma faixa fina no topo mostra número e nome.
   - **Sax**: TOM já **transposto** para o sax escolhido (Alto / Barítono ou Tenor / Soprano, lembrado no celular), com o tom real discreto abaixo, depois OBS SAX. Sax em Mi♭ (alto e barítono): 3 semitons abaixo (Fm → Dm). Sax em Si♭ (soprano e tenor): 2 semitons acima (Fm → Gm). A lista também mostra o tom transposto.
 - **Lista**: todas as músicas numeradas, com busca pelo nome (ignora acentos) e o destaque principal do perfil ao lado.
 - **Palco**: uma música por tela, com o título grande.
   - Navegação: deslizar para os lados, botões ‹ › ou teclado/pedal Bluetooth (setas, PageUp/PageDown, espaço).
-  - Se a música tiver a coluna VIDEO, aparece o botão **▶ Ouvir no YouTube**.
+  - **Ouvir a música (🎧)**: se a música tiver a coluna VIDEO, o botão 🎧 ao lado do contador toca o áudio do YouTube **sem sair do app**. Uma barra acima da navegação traz posição, −10s / +10s, ▶/⏸, velocidade **1x / 0.75x** (para tirar frases e solos), 📺 (mostra o vídeo). Tocar no 🎧 de novo fecha a barra. Ao trocar de música, a nova já fica carregada, mas **pausada**, para o pedal nunca disparar som sem querer. No perfil Voz, o ▶/⏸ da música também liga e pausa a rolagem da letra, que passa a acompanhar a duração real da música. Precisa de internet.
 - **Cores dos modos da ToneX** (perfil Guitarra): Stomp (azul), Scene (roxo), Preset (verde). Aparecem na faixa do topo, no bloco MODO e na tarja da lista.
 - **Zoom** (A− / A+): ajusta o tamanho do texto, que fica salvo no aparelho.
 - **Offline**: o app fica salvo no aparelho, e a última versão da planilha também. Quando há internet, ele sincroniza sozinho (ou pelo botão ⟳).
@@ -32,7 +32,7 @@ Sem dependências nem build: HTML, CSS e JavaScript puro.
 | Arquivo | Função |
 |---|---|
 | `index.html` | Estrutura das telas (lista e palco) |
-| `app.js` | Leitura do CSV, cache, perfis, busca, navegação, zoom e tap tempo |
+| `app.js` | Leitura do CSV, cache, perfis, busca, navegação, zoom, tap tempo e player do YouTube |
 | `style.css` | Tema escuro de alto contraste |
 | `config.js` | URL da planilha, perfis, colunas e cores dos modos |
 | `sw.js` | Service Worker (uso offline) |
@@ -55,9 +55,19 @@ A primeira linha da planilha é o cabeçalho. As colunas são reconhecidas pelo 
 | `OBS BATERIA` | Bateria: observações |
 | `LETRA` | Voz: letra da música (prefira a aba "Letras", abaixo) |
 | `OBS VOZ` | Voz: observações |
-| `VIDEO` | Todos: botão "▶ Ouvir" (aceita o link ou o ID do vídeo do YouTube) |
+| `VIDEO` | Todos: botão 🎧 (aceita o ID do vídeo do YouTube ou o link `watch?v=`, `youtu.be` ou `shorts`) |
 
 Em OBS, ` | ` vira quebra de linha. Colunas que não estão em nenhum perfil ficam ocultas.
+
+### Coluna VIDEO (ouvir a música)
+
+`python3 tools/video.py` lê a playlist (`tools/out/playlist.json`) e gera `tools/out/video_coluna.txt`, com um ID por linha na ordem do repertório. Cole esse conteúdo na coluna **VIDEO**, a partir da linha do #1. O script também confere se cada vídeo **permite tocar dentro de outro site**. Alguns vídeos de gravadora não permitem: o app avisa "Este vídeo não toca dentro do app" e mostra o link ↗ YouTube. Nesse caso, troque por outro vídeo com o mesmo áudio.
+
+Para começar depois da introdução, use um link com tempo, por exemplo `https://youtu.be/ID?t=15` (15 s) ou `?t=1m5s`.
+
+**Observações**
+- O vídeo fica escondido e só o áudio toca. As regras do YouTube pedem o player visível, então algum vídeo ou aparelho pode não tocar assim. Nesse caso, toque em **📺** e, se preciso, no próprio vídeo. No iPhone, isso às vezes é necessário para o primeiro play.
+- Se a tela apagar ou você trocar de app, o áudio pode parar. É o comportamento normal do navegador.
 
 Para ajustar o que cada perfil mostra, edite `profiles` em `config.js`. Os nomes das colunas ficam sem acento e em minúsculas. Nomes de colunas fixas e cores dos modos também são configurados nesse arquivo.
 

@@ -36,10 +36,14 @@
     <section id="stageView" class="view" hidden>
       <div id="mini" class="mini" aria-hidden="true"></div>
       <div id="stage" class="stage"></div>
+      <div id="player" class="playerbar" hidden>
+        <div id="ytHost" class="ythost"><div id="yt"></div></div>
+        <div id="pctl" class="pctl"></div>
+      </div>
       <div id="lyricsbar" class="scrollbar" hidden></div>
       <nav class="stagenav">
         <button id="prev" class="navbtn" aria-label="Anterior">‹</button>
-        <span id="counter" class="counter"></span>
+        <span class="navmid"><span id="counter" class="counter"></span><button id="listenBtn" class="listenbtn" aria-label="Ouvir a música" hidden>🎧</button></span>
         <button id="next" class="navbtn" aria-label="Próxima">›</button>
       </nav>
     </section>

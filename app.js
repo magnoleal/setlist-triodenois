@@ -77,17 +77,29 @@
         title,
         search: norm(title),
         cells,
-        video: videoUrl(get(vi)),
+        video: videoOf(get(vi)),
         mode: cells[CFG.modeColumn] ? modeOf(cells[CFG.modeColumn].v) : null,
       };
     }).filter(Boolean);
   }
 
-  function videoUrl(v) {
-    if (!v) return "";
-    if (/^https?:\/\//.test(v)) return v;
-    if (/^[\w-]{11}$/.test(v)) return `https://www.youtube.com/watch?v=${v}`;
-    return "";
+  // Coluna VIDEO: ID do YouTube ou link (watch?v=, youtu.be, shorts). "&t=15" / "?t=1m5s" = começar em 15 s / 65 s.
+  // → {id, start, url}; link que não é do YouTube fica só com url (abre fora do app).
+  function videoOf(v) {
+    if (!v) return null;
+    if (/^[\w-]{11}$/.test(v)) return { id: v, start: 0, url: `https://www.youtube.com/watch?v=${v}` };
+    if (!/^https?:\/\//.test(v)) return null;
+    let id = "", start = 0;
+    try {
+      const u = new URL(v);
+      if (/(^|\.)youtu\.be$/.test(u.hostname)) id = u.pathname.slice(1, 12);
+      else if (/(^|\.)youtube(-nocookie)?\.com$/.test(u.hostname))
+        id = u.searchParams.get("v") || (u.pathname.match(/\/(?:shorts|embed|live)\/([\w-]{11})/) || [])[1] || "";
+      const t = (u.searchParams.get("t") || u.searchParams.get("start") || "").match(/^(?:(\d+)m)?(\d+)?s?$/);
+      if (t) start = (+t[1] || 0) * 60 + (+t[2] || 0);
+    } catch { return null; }
+    if (!/^[\w-]{11}$/.test(id)) id = "";
+    return { id, start, url: id ? `https://www.youtube.com/watch?v=${id}${start ? `&t=${start}` : ""}` : v };
   }
 
   // ---------- Dados ----------
@@ -262,7 +274,8 @@
   function scrollStart() {
     const s = $("stage"), r = state.rows[state.current], lyr = s.querySelector(".field.lyrics");
     if (!r || !lyr) return;
-    scroll.base = Math.max(200, lyr.offsetHeight) / 180;
+    // Com a música tocando no player, a letra leva a duração real dela (em vez de ~3 min).
+    scroll.base = Math.max(200, lyr.offsetHeight) / (songSeconds(r) || 180);
     scroll.mul = speedOf(r);
     scroll.on = true; scroll.pos = s.scrollTop; scroll.last = 0;
     const step = (t) => {
@@ -324,14 +337,18 @@
     empty.textContent = state.rows.length ? "Nenhuma música encontrada." : "Nenhum dado ainda. Toque em ⟳ para sincronizar.";
   }
 
+  // Rótulo do botão do metrônomo (chip do BPM): curto, para o chip ficar estreito.
+  const metroLbl = () => (state.pulse ? "metrônomo ON" : "toque p/ metrônomo");
+
   function chipRow(r, items, cls) {
     if (!items.length) return "";
     return `<div class="chips">${items.map(({ key, k, v }) => {
       const isMode = key === CFG.modeColumn && tonex(r);
       const isBpm = key === "bpm" && P().tap && bpmOf(r);
-      return `<div class="chip${cls}${isMode ? " modechip" : ""}${isBpm ? " bpmchip" : ""}${key === "tom real" ? " mutedchip" : ""}"${isBpm ? ` id="bpmChip" role="button" aria-label="Ligar/desligar pulso"` : ""}>` +
-        `<span class="k"${isBpm ? ` id="bpmLbl"` : ""}>${esc(k)}${isBpm ? (state.pulse ? " · metrônomo ON" : " · toque p/ metrônomo") : ""}</span>` +
-        `<span class="v"${isBpm ? ` id="bpmVal"` : ""}>${esc(v)}</span></div>`;
+      const adj = (d, l) => isBpm ? `<button class="bpmadj" data-bpm="${d}" aria-label="${d > 0 ? "Aumentar" : "Diminuir"} BPM">${l}</button>` : "";
+      return adj(-1, "−") + `<div class="chip${cls}${isMode ? " modechip" : ""}${isBpm ? " bpmchip" : ""}${key === "tom real" ? " mutedchip" : ""}"${isBpm ? ` id="bpmChip" role="button" aria-label="Ligar/desligar pulso"` : ""}>` +
+        `<span class="k"${isBpm ? ` id="bpmLbl"` : ""}>${isBpm ? metroLbl() : esc(k)}</span>` +
+        `<span class="v"${isBpm ? ` id="bpmVal"` : ""}>${esc(v)}</span></div>` + adj(1, "+");
     }).join("")}</div>`;
   }
 
@@ -349,7 +366,7 @@
     stage.classList.toggle("lyricsmode", !!p.lyrics);
     const sameSong = stage.dataset.key === rowKey(r) + "|" + state.profile;
     const keepScroll = sameSong ? stage.scrollTop : 0;
-    if (!sameSong) scrollStop();
+    if (!sameSong) { scrollStop(); state.pulse = false; }   // música nova: rolagem e metrônomo começam parados
     const tom = pick(viewOf(r), p.big)[0];
     $("mini").innerHTML = `<b>#${esc(r.num)}</b> ${esc(r.title)}${tom ? ` · <span>${esc(tom.v)}</span>` : ""}`;
     stage.innerHTML =
@@ -363,8 +380,9 @@
       pick(r, p.body).map(({ key, k, v }) => (CFG.lyricsColumns || []).includes(key)
         ? `<div class="field lyrics">${renderLyrics(v)}</div>`
         : `<div class="field"><div class="k">${esc(k)}</div><div class="v">${linkify(v)}</div></div>`).join("") +
-      (p.lyrics && !lyr ? `<p class="nolyrics">Letra ainda não cadastrada.</p>` : "") +
-      (r.video ? `<a class="listen" href="${esc(r.video)}" target="_blank" rel="noopener">▶ Ouvir no YouTube</a>` : "");
+      (p.lyrics && !lyr ? `<p class="nolyrics">Letra ainda não cadastrada.</p>` : "");
+    if (!sameSong) playerSong(r);   // player aberto: prepara a nova música, pausada
+    listenUpdate();
     // Controles da rolagem: barra fixa logo acima da navegação (fora da área que rola).
     const bar = $("lyricsbar");
     bar.hidden = !lyr;
@@ -386,7 +404,7 @@
     $("listView").hidden = stageMode;
     $("stageView").hidden = !stageMode;
     $("toggle").textContent = stageMode ? "Lista" : "Palco";
-    if (!stageMode) { metroStop(); scrollStop(); }
+    if (!stageMode) { metroStop(); scrollStop(); playerPause(); }
     stageMode ? renderStage() : renderList();
     keepAwake();
   }
@@ -529,6 +547,17 @@
     metro.timer = setInterval(metroSchedule, 25);
   }
 
+  // TAP com o metrônomo ligado: o próximo click cai um tempo depois do toque (alinha com a música).
+  // O acento segue a contagem do TAP: comece tocando no tempo 1.
+  function metroAlign(tapMs, bpm) {
+    const c = metro.ctx, spb = 60 / bpm;
+    metro.bpm = bpm;
+    if (!c) return;
+    let next = c.currentTime - (performance.now() - tapMs) / 1000 + spb, beat = tapCount;
+    while (next < c.currentTime + 0.03) { next += spb; beat++; }
+    metro.next = next; metro.beat = beat;
+  }
+
   function metroStop() {
     if (metro.timer) clearInterval(metro.timer);
     metro.timer = null; metro.bpm = 0;
@@ -581,12 +610,12 @@
   document.addEventListener("visibilitychange", keepAwake);
 
   // ---------- Tap tempo (perfil bateria) ----------
-  let taps = [], tapBpm = 0;
-  function resetTap() { taps = []; tapBpm = 0; }   // cada música começa sem medição
+  let taps = [], tapBpm = 0, tapCount = 0;   // tapCount: toques desde o início da sequência (o 1º = tempo 1)
+  function resetTap() { taps = []; tapBpm = 0; tapCount = 0; }   // cada música começa sem medição
   function tap() {
     const now = performance.now();
-    if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];   // pausa > 2s recomeça
-    taps.push(now);
+    if (taps.length && now - taps[taps.length - 1] > 2000) { taps = []; tapCount = 0; }   // pausa > 2s recomeça
+    taps.push(now); tapCount++;
     if (taps.length > 8) taps.shift();
     if (taps.length >= 3) {
       const iv = taps.slice(1).map((t, i) => t - taps[i]);
@@ -603,8 +632,8 @@
     state.tapped[rowKey(r)] = tapBpm;
     if (!hadChip) { renderStage(); return; }   // planilha sem BPM: recria a tela uma vez
     $("bpmVal").textContent = tapBpm;
-    $("bpmLbl").textContent = `BPM (TAP)${state.pulse ? " · metrônomo ON" : " · toque p/ metrônomo"}`;
-    if (metro.timer) metro.bpm = tapBpm;        // metrônomo acompanha sem reiniciar
+    $("bpmLbl").textContent = metroLbl();
+    if (metro.timer) metroAlign(now, tapBpm);   // metrônomo acompanha sem reiniciar e encaixa no toque
     const rv = $("revertBpm");
     if (rv) rv.outerHTML = revertBtn(r);
     const sv = $("saveBpm");
@@ -633,6 +662,180 @@
       `</div>`;
   }
 
+  // ---------- Player: ouvir a música sem sair do app (YouTube, só áudio) ----------
+  // O iframe fica minúsculo e transparente; o 📺 mostra o vídeo (útil se algum aparelho exigir tocar no vídeo).
+  // Trocar de música com o player aberto carrega a nova PAUSADA (o pedal nunca dispara som sem querer).
+  const YTS = { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 };
+  const player = { yt: null, ready: false, open: false, id: "", start: 0, url: "", playing: false,
+    autoplay: false, rate: 1, video: !!LS.get("playerVideo"), err: "", note: "", timer: 0, seeking: false, api: null };
+
+  function loadYtApi() {
+    if (window.YT && window.YT.Player) return Promise.resolve();
+    if (player.api) return player.api;
+    player.api = new Promise((ok, fail) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { if (prev) prev(); ok(); };
+      const s = document.createElement("script");
+      s.src = "https://www.youtube.com/iframe_api";
+      s.onerror = () => { player.api = null; s.remove(); fail(new Error("api")); };
+      document.head.appendChild(s);
+    });
+    return player.api;
+  }
+
+  const fmtT = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  const ytCall = (fn, ...a) => { try { return player.ready && player.yt[fn](...a); } catch { return undefined; } };
+
+  // Duração real (em segundos de relógio) da música atual quando ela está tocando no player; 0 se não.
+  function songSeconds(r) {
+    if (!player.playing || !r || !r.video || r.video.id !== player.id) return 0;
+    const d = ytCall("getDuration");
+    return d > 30 ? d / player.rate : 0;
+  }
+
+  function listenUpdate() {
+    const b = $("listenBtn"), r = state.rows[state.current];
+    b.hidden = !(r && r.video) && !player.open;
+    b.disabled = !navigator.onLine && !player.open;
+    b.classList.toggle("on", player.open);
+  }
+
+  function pctlRender() {
+    const el = $("pctl");
+    $("ytHost").classList.toggle("video", player.video && !player.err);
+    if (player.err) {
+      el.innerHTML = `<span class="pmsg">${esc(player.err)}</span>` +
+        (player.url ? `<a href="${esc(player.url)}" target="_blank" rel="noopener" aria-label="Abrir no YouTube">↗ YouTube</a>` : "");
+      return;
+    }
+    el.innerHTML =
+      `<input id="pSeek" class="pseek" type="range" min="0" max="1" step="1" value="0" aria-label="Posição">` +
+      `<button data-p="back" aria-label="Voltar 10 segundos">−10s</button>` +
+      `<button data-p="play" class="pplay" aria-label="Tocar/pausar">${player.playing ? "⏸" : "▶"}</button>` +
+      `<button data-p="fwd" aria-label="Avançar 10 segundos">+10s</button>` +
+      `<span id="pTime" class="ptime"></span><span class="sp"></span>` +
+      `<button data-p="rate"${player.rate < 1 ? ` class="pon"` : ""} aria-label="Velocidade">${player.rate}x</button>` +
+      `<button data-p="video"${player.video ? ` class="pon"` : ""} aria-label="Mostrar vídeo">📺</button>`;   // fechar: o próprio 🎧
+    pTick();
+  }
+
+  // Atualiza a barra de posição e o tempo (setInterval enquanto toca; não usa rAF).
+  function pTick() {
+    const seek = $("pSeek"), t = $("pTime");
+    if (!seek || !t) return;
+    if (player.note) { t.textContent = player.note; return; }
+    const d = ytCall("getDuration") || 0, c = ytCall("getCurrentTime") || 0;
+    if (!player.seeking) { seek.max = Math.max(1, Math.floor(d)); seek.value = Math.floor(c); }
+    t.textContent = d ? `${fmtT(player.seeking ? +seek.value : c)} / ${fmtT(d)}` : "";
+  }
+
+  function pTimer(on) {
+    clearInterval(player.timer); player.timer = 0;
+    if (on) player.timer = setInterval(pTick, 500);
+  }
+
+  // Abre a barra e toca a música atual.
+  function playerOpen() {
+    const r = state.rows[state.current];
+    if (!r || !r.video) return;
+    if (!r.video.id) { window.open(r.video.url, "_blank", "noopener"); return; }   // link que não é do YouTube
+    player.open = true; player.err = "";
+    $("player").hidden = false;
+    listenUpdate();
+    if (!navigator.onLine) { player.url = r.video.url; player.err = "Sem internet para ouvir a música"; pctlRender(); return; }
+    const fresh = r.video.id !== player.id;
+    player.id = r.video.id; player.start = r.video.start; player.url = r.video.url;
+    player.autoplay = true;
+    if (player.ready) {
+      if (fresh) ytCall("loadVideoById", { videoId: player.id, startSeconds: player.start });
+      else ytCall("playVideo");
+      pctlRender(); iosHint();
+      return;
+    }
+    player.note = "carregando…";
+    pctlRender();
+    loadYtApi().then(playerCreate).catch(() => { player.err = "Não foi possível carregar o YouTube"; player.note = ""; pctlRender(); });
+  }
+
+  function playerCreate() {
+    if (player.yt) return;
+    player.yt = new YT.Player("yt", {
+      host: "https://www.youtube-nocookie.com",
+      videoId: player.id,
+      playerVars: { playsinline: 1, controls: 0, rel: 0, disablekb: 1, fs: 0, iv_load_policy: 3, start: player.start },
+      events: {
+        onReady() {
+          player.ready = true;
+          if (player.open && player.autoplay) { ytCall("playVideo"); iosHint(); }
+          pctlRender();
+        },
+        onStateChange: (e) => playerState(e.data),
+        onError(e) {
+          player.playing = false; player.note = ""; pTimer(false);
+          player.err = [101, 150].includes(e.data) ? "Este vídeo não toca dentro do app" : "Vídeo indisponível";
+          pctlRender(); voiceSync();
+        },
+      },
+    });
+  }
+
+  // Alguns aparelhos (iPhone) só deixam começar com um toque no próprio vídeo.
+  function iosHint() {
+    setTimeout(() => {
+      if (player.open && player.autoplay && !player.playing && !player.err) {
+        player.note = "não começou? toque em 📺 e no vídeo"; pTick();
+      }
+    }, 3000);
+  }
+
+  function playerState(s) {
+    const was = player.playing;
+    if (s === YTS.PLAYING) {
+      player.playing = true; player.note = ""; player.autoplay = false;
+      if (ytCall("getPlaybackRate") !== player.rate) ytCall("setPlaybackRate", player.rate);
+    } else if (s === YTS.PAUSED || s === YTS.ENDED || s === 5 || s === -1) {
+      player.playing = false;
+      if (s !== -1) player.note = "";
+    } else if (s === YTS.BUFFERING) {
+      player.note = player.playing ? "" : "carregando…";
+    }
+    pTimer(player.playing);
+    if (was !== player.playing || s === YTS.BUFFERING) pctlRender();
+    voiceSync();
+  }
+
+  // Perfil Voz: a rolagem da letra acompanha o ▶/⏸ da música.
+  function voiceSync() {
+    if (!P().lyrics || state.mode !== "stage") return;
+    if (player.playing && !scroll.on && $("stage").querySelector(".field.lyrics")) scrollStart();
+    else if (!player.playing && scroll.on) scrollStop();
+  }
+
+  function playerPause() {
+    player.autoplay = false;
+    if (player.playing) ytCall("pauseVideo");
+  }
+
+  function playerClose() {
+    playerPause();
+    player.open = false; player.err = ""; player.note = "";
+    $("player").hidden = true;
+    listenUpdate();
+  }
+
+  // Trocou de música com o player aberto: carrega a nova pausada.
+  function playerSong(r) {
+    if (!player.open) return;
+    const v = r && r.video;
+    if (!v || !v.id) { playerPause(); player.url = v ? v.url : ""; player.err = "Sem vídeo para esta música"; pctlRender(); return; }
+    player.err = ""; player.note = "";
+    if (v.id !== player.id) {
+      player.id = v.id; player.start = v.start; player.url = v.url; player.autoplay = false; player.playing = false;
+      if (player.ready) ytCall("cueVideoById", { videoId: v.id, startSeconds: v.start });
+    }
+    pctlRender();
+  }
+
   // ---------- Eventos ----------
   $("toggle").onclick = () => setMode(state.mode === "stage" ? "list" : "stage");
   $("sync").onclick = sync;
@@ -646,6 +849,17 @@
   };
   $("stage").addEventListener("click", (e) => {
     if (e.target.closest("#bpmChip")) { state.pulse = !state.pulse; renderStage(); }
+    const adj = e.target.closest("[data-bpm]");
+    if (adj) {   // −/+ 1 BPM: mesmo caminho do TAP (vale para "Salvar na planilha" e "voltar para o BPM da planilha")
+      const r = state.rows[state.current];
+      const nb = r && Math.min(250, Math.max(40, Math.round(bpmOf(r)) + +adj.dataset.bpm));
+      if (nb) {
+        taps = []; tapCount = 0; tapBpm = nb;
+        state.tapped[rowKey(r)] = nb;
+        if (metro.timer) metro.bpm = nb;
+        renderStage();
+      }
+    }
     const sx = e.target.closest("[data-sax]");
     if (sx) { state.sax = sx.dataset.sax; LS.set("sax", state.sax); renderStage(); }
     const fc = e.target.closest("[data-focus]");
@@ -682,7 +896,32 @@
     if (e.target.closest("#scSlow")) scrollSpeed(-0.1);
     if (e.target.closest("#scFast")) scrollSpeed(0.1);
   });
-  $("stage").addEventListener("wheel", () => { if (scroll.on) scrollStop(); }, { passive: true });
+  $("listenBtn").onclick = () => (player.open ? playerClose() : playerOpen());
+  $("pctl").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-p]");
+    if (!b) return;
+    const a = b.dataset.p;
+    if (a === "video") { player.video = !player.video; LS.set("playerVideo", player.video); pctlRender(); return; }
+    if (a === "rate") { player.rate = player.rate < 1 ? 1 : 0.75; ytCall("setPlaybackRate", player.rate); pctlRender(); if (scroll.on) { scrollStop(); scrollStart(); } return; }
+    if (!player.ready) return;
+    if (a === "play") {
+      if (player.playing) playerPause(); else { player.autoplay = true; ytCall("playVideo"); iosHint(); }
+    }
+    if (a === "back" || a === "fwd") {
+      ytCall("seekTo", Math.max(0, (ytCall("getCurrentTime") || 0) + (a === "back" ? -10 : 10)), true);
+      setTimeout(pTick, 150);
+    }
+  });
+  $("pctl").addEventListener("input", (e) => { if (e.target.id === "pSeek") { player.seeking = true; pTick(); } });
+  $("pctl").addEventListener("change", (e) => {
+    if (e.target.id !== "pSeek") return;
+    player.seeking = false;
+    ytCall("seekTo", +e.target.value, true);
+    setTimeout(pTick, 150);
+  });
+  window.addEventListener("offline", listenUpdate);
+  window.addEventListener("online", listenUpdate);
+  $("stage").addEventListener("wheel",() => { if (scroll.on) scrollStop(); }, { passive: true });
   $("stage").addEventListener("scroll", compactCheck, { passive: true });
 
   // Zoom (A− / A+): escala lista e palco, salvo no aparelho.
