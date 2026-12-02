@@ -69,6 +69,8 @@ Para começar depois da introdução, use um link com tempo, por exemplo `https:
 **Observações**
 - O vídeo fica escondido e só o áudio toca. As regras do YouTube pedem o player visível, então algum vídeo ou aparelho pode não tocar assim. Nesse caso, toque em **📺** e, se preciso, no próprio vídeo. No iPhone, isso às vezes é necessário para o primeiro play.
 - Se a tela apagar ou você trocar de app, o áudio pode parar. É o comportamento normal do navegador.
+- **Precisa de internet**, sempre. Músicas baixadas no app do YouTube (Premium) só tocam dentro do próprio app do YouTube.
+- **Não usa a sua conta do YouTube.** O player usa o modo de privacidade (`youtube-nocookie.com`), então não entra no seu histórico e o Premium não vale ali. Alguns vídeos podem tocar um anúncio antes da música: com o vídeo escondido, ele aparece só como áudio.
 
 Para ajustar o que cada perfil mostra, edite `profiles` em `config.js`. Os nomes das colunas ficam sem acento e em minúsculas. Nomes de colunas fixas e cores dos modos também são configurados nesse arquivo.
 
