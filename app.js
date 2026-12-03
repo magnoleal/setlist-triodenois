@@ -157,7 +157,8 @@
   // ---------- Letras (aba separada) ----------
   const lyricsKey = () => `csv:${CFG.lyricsCsv}`;
 
-  // Junta a letra em cells.letra de cada música, pelo # ou pelo nome.
+  // Junta a letra em cells.letra de cada música, pelo nome (ou pelo #, se o nome não bater).
+  // O nome vem primeiro para a letra não trocar de música quando o repertório é renumerado.
   function mergeLyrics(rows) {
     const c = CFG.lyricsCsv && LS.get(lyricsKey());
     if (!c) return rows;
@@ -168,7 +169,7 @@
       byNum[l.num] = v; byTitle[l.search] = v;
     }
     for (const r of rows) {
-      const v = byNum[r.num] || byTitle[r.search];
+      const v = byTitle[r.search] || byNum[r.num];
       if (v) r.cells.letra = { k: "Letra", v: v.v };
     }
     return rows;
