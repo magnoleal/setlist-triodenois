@@ -107,6 +107,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .soundbtn.off { color: var(--muted); }
 /* Som + compasso numa única linha compacta, para não empilhar controles na tela da música */
 .metarow { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6em; }
+/* ⚙ nessa linha: redondo como os outros botões da linha, não quadrado como os da barra de cima */
+.metarow #settingsBtn { width: 2.6em; min-width: 0; height: 2.6em; min-height: 0; padding: 0; border-radius: 50%; }
 .bpmchip { cursor: pointer; }
 /* Botão do metrônomo (chip do BPM) grande: é o mais usado ao vivo. −/+ ficam na mesma linha. */
 .chips:has(.bpmchip) { flex-wrap: nowrap; align-items: stretch; }
