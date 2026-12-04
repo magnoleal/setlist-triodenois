@@ -729,7 +729,8 @@
 
   // Linha compacta do metrônomo (som + compasso), para não empilhar vários controles na tela da música.
   function metroRow(r) {
-    return `<div class="metarow">${soundBtn()}${state.accentOn ? compassoPicker(r) : subdivisaoPicker(r)}</div>`;
+    return `<div class="metarow"><button id="settingsBtn" class="iconbtn" aria-label="Configurações do metrônomo">⚙</button>` +
+      soundBtn() + (state.accentOn ? compassoPicker(r) : subdivisaoPicker(r)) + `</div>`;
   }
 
   function editorBox() {
@@ -946,7 +947,6 @@
   // ---------- Eventos ----------
   $("toggle").onclick = () => setMode(state.mode === "stage" ? "list" : "stage");
   $("sync").onclick = sync;
-  $("settingsBtn").onclick = settingsOpen;
   $("settingsPanel").addEventListener("click", (e) => {
     if (e.target === $("settingsPanel") || e.target.closest("#settingsClose")) { settingsClose(); return; }
     if (e.target.closest("#accentBtn")) {
@@ -966,6 +966,7 @@
     if (li) { state.current = +li.dataset.i; resetTap(); setMode("stage"); }
   };
   $("stage").addEventListener("click", (e) => {
+    if (e.target.closest("#settingsBtn")) settingsOpen();
     if (e.target.closest("#bpmChip")) { state.pulse = !state.pulse; renderStage(); }
     const adj = e.target.closest("[data-bpm]");
     if (adj) {   // −/+ 1 BPM: mesmo caminho do TAP (vale para "Salvar na planilha" e "voltar para o BPM da planilha")
