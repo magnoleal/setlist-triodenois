@@ -38,6 +38,32 @@ window.SETLIST_CONFIG = {
     { id: "tenor", label: "Tenor / Soprano", shift: 2 },
   ],
 
+  // Som do clique do metrônomo (perfil bateria), sintetizado ao vivo (sem arquivos de áudio).
+  clickTypes: [
+    { id: "eletronico", label: "Eletrônico" },
+    { id: "mecanico",   label: "Mecânico" },
+  ],
+  defaultClickType: "eletronico",
+
+  // Fórmulas de compasso predefinidas (perfil bateria): acento a cada "beats" tempos.
+  // Escolhido por música e salvo só no aparelho (não vai para a planilha).
+  compassos: [
+    { id: "4/4", label: "4/4", beats: 4 },
+    { id: "3/4", label: "3/4", beats: 3 },
+    { id: "2/4", label: "2/4", beats: 2 },
+    { id: "6/8", label: "6/8", beats: 6 },
+  ],
+  defaultCompasso: "4/4",
+
+  // Subdivisão do click quando a acentuação está desligada (perfil bateria): sem acento, o compasso
+  // não faz diferença no som, então o seletor vira isso — 1x é o click normal, 2x dobra (duas notas
+  // por tempo), útil pra manter a referência em músicas lentas. Por música, só neste aparelho.
+  subdivisoes: [
+    { id: "1x", label: "1x", mult: 1 },
+    { id: "2x", label: "2x", mult: 2 },
+  ],
+  defaultSubdivisao: "1x",
+
   // Colunas exibidas como letra de música (texto maior, sem rótulo).
   lyricsColumns: ["letra"],
 

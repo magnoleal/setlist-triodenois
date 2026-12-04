@@ -1,8 +1,8 @@
 // Service Worker: guarda os arquivos do app para abrir sem internet.
 // Os dados (CSV) ficam no localStorage, gerenciados pelo app.js.
-const CACHE = "setlist-v33";
+const CACHE = "setlist-v34";
 const ASSETS = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.webmanifest",
-  "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
+  "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "click-mecanico.wav"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

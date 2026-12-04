@@ -21,6 +21,8 @@
     profile: CFG.profiles[LS.get("profile")] ? LS.get("profile") : CFG.defaultProfile,
     pulse: false,      // metrônomo (perfil bateria)
     sound: LS.get("sound") ?? true,   // click sonoro do metrônomo
+    accentOn: LS.get("accentOn") ?? true,   // acento no 1º tempo do compasso (metrônomo)
+    clickType: CFG.clickTypes.some((c) => c.id === LS.get("clickType")) ? LS.get("clickType") : CFG.defaultClickType,
     tapped: {},        // BPM medido no TAP por música (só nesta sessão, neste aparelho)
     sax: { soprano: "tenor", baritono: "alto" }[LS.get("sax")] || LS.get("sax") || "alto",   // tipo de sax (perfil sax)
     focus: LS.get("voiceFocus") || "todos",   // perfil voz: cantor destacado na letra
@@ -376,7 +378,7 @@
       chipRow(r, pick(viewOf(r), p.small), " small") +
       (p.transpose ? saxPicker() : "") +
       (p.tap ? `<div class="tapbox"><button id="tap" class="tapbtn">TAP</button><span id="tapv" class="tapv">${tapBpm ? `${tapBpm} BPM` : "toque no ritmo"}</span>` +
-        revertBtn(r) + soundBtn() + `</div>` + editorBox() : "") +
+        revertBtn(r) + metroRow(r) + `</div>` + editorBox() : "") +
       (lyr && hasVoices(lyr.v) ? voicePicker() : "") +
       pick(r, p.body).map(({ key, k, v }) => (CFG.lyricsColumns || []).includes(key)
         ? `<div class="field lyrics">${renderLyrics(v)}</div>`
@@ -529,12 +531,54 @@
     return rows;
   }
 
+  // ---------- Compasso (perfil bateria, por música, só neste aparelho) ----------
+  // Só faz diferença com a acentuação ligada (é ela que define onde cai o acento). Sem acentuação,
+  // o seletor desta linha vira a subdivisão (ver abaixo) — ver metroRow().
+  const compassoOf = (r) => (LS.get("compasso") || {})[rowKey(r)] || CFG.defaultCompasso;
+  const compassoDef = (id) => CFG.compassos.find((c) => c.id === id) || CFG.compassos[0];
+  function setCompasso(r, id) {
+    const all = LS.get("compasso") || {};
+    all[rowKey(r)] = id;
+    LS.set("compasso", all);
+  }
+  function compassoPicker(r) {
+    return `<div class="saxsel metropicker"><span class="lbl">Compasso</span>${CFG.compassos.map((c) =>
+      `<button data-compasso="${c.id}"${c.id === compassoOf(r) ? ` class="on"` : ""}>${esc(c.label)}</button>`).join("")}</div>`;
+  }
+
+  // ---------- Subdivisão (perfil bateria, por música, só neste aparelho) ----------
+  // Só usada com a acentuação desligada: dobra o click (2x) em vez de marcar o compasso.
+  const subdivisaoOf = (r) => (LS.get("subdivisao") || {})[rowKey(r)] || CFG.defaultSubdivisao;
+  const subdivisaoDef = (id) => CFG.subdivisoes.find((s) => s.id === id) || CFG.subdivisoes[0];
+  function setSubdivisao(r, id) {
+    const all = LS.get("subdivisao") || {};
+    all[rowKey(r)] = id;
+    LS.set("subdivisao", all);
+  }
+  function subdivisaoPicker(r) {
+    return `<div class="saxsel metropicker"><span class="lbl">Subdivisão</span>${CFG.subdivisoes.map((s) =>
+      `<button data-subdivisao="${s.id}"${s.id === subdivisaoOf(r) ? ` class="on"` : ""}>${esc(s.label)}</button>`).join("")}</div>`;
+  }
+
   // ---------- Metrônomo (perfil bateria) ----------
   // Agenda os clicks no relógio do Web Audio (preciso) com antecedência de ~120 ms;
   // o pisca visual é disparado no mesmo instante de cada click.
-  const ACCENT_EVERY = 4;
   const metro = { ctx: null, timer: null, next: 0, beat: 0, bpm: 0 };
   let wakeLock = null, wakePending = false;
+
+  // Acento a cada N tempos: vem do compasso da música atual (padrão 4/4 = 4).
+  function accentEvery() {
+    const r = state.rows[state.current];
+    return r ? compassoDef(compassoOf(r)).beats : 4;
+  }
+
+  // Sem acentuação o compasso não faz diferença no som: nesse caso quem manda é a subdivisão
+  // (1x = click normal, 2x = dobra o click). Com acentuação ligada, sempre 1x (o compasso cuida disso).
+  function clickMultiplier() {
+    if (state.accentOn) return 1;
+    const r = state.rows[state.current];
+    return r ? subdivisaoDef(subdivisaoOf(r)).mult : 1;
+  }
 
   function metroStart(bpm) {
     if (metro.timer && metro.bpm === bpm) return;   // já tocando neste andamento
@@ -543,6 +587,7 @@
     if (!AC) return;
     metro.ctx = metro.ctx || new AC();
     metro.ctx.resume();
+    loadMecanico(metro.ctx);
     metro.bpm = bpm; metro.beat = 0;
     metro.next = metro.ctx.currentTime + 0.1;
     metro.timer = setInterval(metroSchedule, 25);
@@ -582,9 +627,9 @@
   }
 
   function metroSchedule() {
-    const c = metro.ctx, spb = 60 / metro.bpm;
+    const c = metro.ctx, spb = 60 / metro.bpm / clickMultiplier(), every = accentEvery();
     while (metro.next < c.currentTime + 0.12) {
-      const accent = metro.beat % ACCENT_EVERY === 0, t = metro.next;
+      const accent = state.accentOn && metro.beat % every === 0, t = metro.next;
       if (state.sound) metroClick(t, accent);
       setTimeout(() => metroFlash(accent), Math.max(0, (t - c.currentTime) * 1000));
       metro.next += spb; metro.beat++;
@@ -592,6 +637,11 @@
   }
 
   function metroClick(t, accent) {
+    if (state.clickType === "mecanico") metroClickMecanico(t, accent);
+    else metroClickEletronico(t, accent);
+  }
+
+  function metroClickEletronico(t, accent) {
     const c = metro.ctx, o = c.createOscillator(), g = c.createGain();
     o.frequency.value = accent ? 1760 : 1100;
     g.gain.setValueAtTime(0.0001, t);
@@ -599,6 +649,30 @@
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     o.connect(g).connect(c.destination);
     o.start(t); o.stop(t + 0.06);
+  }
+
+  // Amostra real (click-mecanico.wav): uma única batida cortada de uma gravação de referência de
+  // metrônomo mecânico, carregada uma vez e reaproveitada em todo click. Como a gravação não tem um
+  // som de acento separado, o tempo acentuado usa a mesma amostra mais aguda (playbackRate) e mais
+  // alta (gain) para se diferenciar dos outros tempos.
+  const mecanico = { buffer: null, loading: null };
+  function loadMecanico(c) {
+    if (mecanico.buffer || mecanico.loading) return;
+    mecanico.loading = fetch("click-mecanico.wav")
+      .then((r) => r.arrayBuffer())
+      .then((buf) => c.decodeAudioData(buf))
+      .then((decoded) => { mecanico.buffer = decoded; })
+      .catch(() => { mecanico.loading = null; });   // sem a amostra: o clique "mecânico" fica mudo até conseguir carregar
+  }
+
+  function metroClickMecanico(t, accent) {
+    if (!mecanico.buffer) return;   // ainda carregando (só no instante em que o metrônomo liga pela 1ª vez)
+    const c = metro.ctx, src = c.createBufferSource(), g = c.createGain();
+    src.buffer = mecanico.buffer;
+    src.playbackRate.value = accent ? 1.18 : 1;
+    g.gain.value = accent ? 1.3 : 0.9;
+    src.connect(g).connect(c.destination);
+    src.start(t);
   }
 
   function metroFlash(accent) {
@@ -649,8 +723,13 @@
   }
 
   function soundBtn() {
-    return `<button id="soundBtn" class="soundbtn${state.sound ? "" : " off"}" aria-label="Som do metrônomo">` +
-      `${state.sound ? "🔊 Som do metrônomo ligado" : "🔇 Som do metrônomo desligado"}</button>`;
+    return `<button id="soundBtn" class="soundbtn${state.sound ? "" : " off"}" aria-label="${state.sound ? "Desligar som do metrônomo" : "Ligar som do metrônomo"}">` +
+      `${state.sound ? "🔊 Som" : "🔇 Som"}</button>`;
+  }
+
+  // Linha compacta do metrônomo (som + compasso), para não empilhar vários controles na tela da música.
+  function metroRow(r) {
+    return `<div class="metarow">${soundBtn()}${state.accentOn ? compassoPicker(r) : subdivisaoPicker(r)}</div>`;
   }
 
   function editorBox() {
@@ -662,6 +741,25 @@
       `<button id="edPaste" class="linkbtn">colar novo link</button> · <button id="edOff" class="linkbtn">desativar neste celular</button></div>` +
       `</div>`;
   }
+
+  // ---------- Configurações do metrônomo (acento + som do clique; globais, só neste aparelho) ----------
+  function accentBtn() {
+    return `<button id="accentBtn" class="soundbtn${state.accentOn ? "" : " off"}">` +
+      `${state.accentOn ? "✓ Acento no 1º tempo" : "Acento desligado"}</button>`;
+  }
+  function clickTypePicker() {
+    return `<div class="saxsel">${CFG.clickTypes.map((c) =>
+      `<button data-click="${c.id}"${c.id === state.clickType ? ` class="on"` : ""}>${esc(c.label)}</button>`).join("")}</div>`;
+  }
+  function settingsPanelRender() {
+    $("settingsPanel").innerHTML = `<div class="settingspanel" role="dialog" aria-modal="true" aria-label="Configurações do metrônomo">` +
+      `<div class="settingshead"><h3>⚙ Metrônomo</h3><button id="settingsClose" class="iconbtn" aria-label="Fechar">✕</button></div>` +
+      `<div class="settingsrow"><span class="lbl">Acentuação</span>${accentBtn()}</div>` +
+      `<div class="settingsrow"><span class="lbl">Som do clique</span>${clickTypePicker()}</div>` +
+      `</div>`;
+  }
+  function settingsOpen() { settingsPanelRender(); $("settingsPanel").hidden = false; }
+  function settingsClose() { $("settingsPanel").hidden = true; }
 
   // ---------- Player: ouvir a música sem sair do app (YouTube, só áudio) ----------
   // O iframe fica minúsculo e transparente; o 📺 mostra o vídeo (útil se algum aparelho exigir tocar no vídeo).
@@ -848,6 +946,17 @@
   // ---------- Eventos ----------
   $("toggle").onclick = () => setMode(state.mode === "stage" ? "list" : "stage");
   $("sync").onclick = sync;
+  $("settingsBtn").onclick = settingsOpen;
+  $("settingsPanel").addEventListener("click", (e) => {
+    if (e.target === $("settingsPanel") || e.target.closest("#settingsClose")) { settingsClose(); return; }
+    if (e.target.closest("#accentBtn")) {
+      state.accentOn = !state.accentOn; LS.set("accentOn", state.accentOn);
+      $("accentBtn").outerHTML = accentBtn();
+      renderStage();   // troca o seletor da tela da música (compasso ↔ subdivisão)
+    }
+    const ct = e.target.closest("[data-click]");
+    if (ct) { state.clickType = ct.dataset.click; LS.set("clickType", state.clickType); settingsPanelRender(); }
+  });
   $("search").oninput = () => { filter(); renderList(); };
   $("search").onkeydown = (e) => {
     if (e.key === "Enter" && state.filtered.length) { state.current = state.filtered[0]; resetTap(); $("search").blur(); setMode("stage"); }
@@ -873,6 +982,16 @@
     if (sx) { state.sax = sx.dataset.sax; LS.set("sax", state.sax); renderStage(); }
     const fc = e.target.closest("[data-focus]");
     if (fc) { state.focus = fc.dataset.focus; LS.set("voiceFocus", state.focus); renderStage(); }
+    const cp = e.target.closest("[data-compasso]");
+    if (cp) {
+      const r = state.rows[state.current];
+      if (r) { setCompasso(r, cp.dataset.compasso); if (metro.timer) metro.beat = 0; renderStage(); }
+    }
+    const sd = e.target.closest("[data-subdivisao]");
+    if (sd) {
+      const r = state.rows[state.current];
+      if (r) { setSubdivisao(r, sd.dataset.subdivisao); renderStage(); }
+    }
     if (e.target.closest("#revertBpm")) {
       const r = state.rows[state.current];
       if (r) { delete state.tapped[rowKey(r)]; resetTap(); renderStage(); }
@@ -994,6 +1113,7 @@
   $("prev").onclick = () => go(-1);
   $("next").onclick = () => go(1);
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("settingsPanel").hidden) { settingsClose(); return; }
     if (state.mode !== "stage") return;
     if (e.key === "Escape" && state.full) { setFull(false); return; }
     if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); go(1); }   // compatível com pedal Bluetooth

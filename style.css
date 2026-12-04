@@ -105,6 +105,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   background: var(--chip-bg); border: 1px solid var(--line);
 }
 .soundbtn.off { color: var(--muted); }
+/* Som + compasso numa única linha compacta, para não empilhar controles na tela da música */
+.metarow { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6em; }
 .bpmchip { cursor: pointer; }
 /* Botão do metrônomo (chip do BPM) grande: é o mais usado ao vivo. −/+ ficam na mesma linha. */
 .chips:has(.bpmchip) { flex-wrap: nowrap; align-items: stretch; }
@@ -156,8 +158,9 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .voice.dim { opacity: .35; }
 .part { color: var(--accent); font-weight: 800; text-transform: uppercase; font-size: .7em; letter-spacing: .06em; margin: .6em 0 .1em; }
 .voicesel { align-items: center; }
-.voicesel .lbl { padding: 0 .8em; font-size: .7em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.voicesel .lbl, .metropicker .lbl { padding: 0 .8em; font-size: .7em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .voicesel button { border-left: 1px solid var(--line); }
+.metropicker { margin: 0; align-items: center; }
 .nolyrics { color: var(--muted); margin: 1.5em 0; }
 
 /* Rolagem automática: barra fixa entre a letra e a navegação */
@@ -253,3 +256,22 @@ body.full .topbar, body.full .stagenav, body.full .status { display: none; }
 
 .status { font-size: .8rem; color: var(--muted); text-align: center; padding: 4px 8px 6px; border-top: 1px solid var(--line); }
 .status.warn { color: var(--accent); }
+
+/* Configurações do metrônomo (⚙): painel modal, global ao app */
+.settingsoverlay {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .6);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.settingsoverlay[hidden] { display: none; }
+.settingspanel {
+  width: min(92vw, 420px); max-height: 80vh; overflow-y: auto;
+  background: var(--chip-bg); border: 1px solid var(--line); border-radius: 16px;
+  padding: 16px 18px;
+}
+.settingshead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1em; }
+.settingshead h3 { margin: 0; font-size: 1.05rem; }
+.settingsrow { display: flex; align-items: center; justify-content: space-between; gap: .8em; margin-bottom: 1em; }
+.settingsrow:last-child { margin-bottom: 0; }
+.settingsrow .lbl { font-size: .85em; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
