@@ -7,7 +7,9 @@ App de celular para consultar o repertório da banda durante o show, com uma vis
 - **Perfis**: o seletor no topo alterna entre 🎸 Guitarra, 🥁 Bateria, 🎤 Voz e 🎷 Sax. Cada perfil mostra só as colunas que interessam àquela função. Um link como `?perfil=bateria` abre o app direto no perfil.
 - **Tela sempre acesa**: no modo Palco a tela não apaga sozinha, em qualquer perfil. Na Lista, volta ao normal. Precisa de Android com Chrome atualizado ou iPhone com iOS 16.4 ou mais novo.
   - **Guitarra**: TOM em destaque. SOLO, TIMBRE e MODO logo abaixo, e depois OBS.
-  - **Bateria**: BPM em destaque. Tocar no BPM liga o **metrônomo**: click sonoro (🔊/🔇) e pisca da tela no andamento da música, com acento a cada 4 tempos. Ao trocar de música, o metrônomo desliga. No iPhone, a chave de silencioso corta o som.
+  - **Bateria**: BPM em destaque. Tocar no BPM liga o **metrônomo**: click sonoro (🔊/🔇) e pisca da tela no andamento da música. Ao trocar de música, o metrônomo desliga. No iPhone, a chave de silencioso corta o som.
+    - **Configurações do metrônomo (⚙, no topo):** ligar/desligar a **acentuação** do 1º tempo e escolher o **som do clique** — Eletrônico (bipe sintetizado) ou Mecânico (amostra real de um metrônomo, cortada de uma gravação de referência). Vale para o app inteiro, salvo só neste aparelho.
+    - Na tela da música, logo abaixo do TAP: com a acentuação **ligada**, escolha o **compasso** (4/4, 3/4, 2/4 ou 6/8) — define de quantos em quantos tempos cai o acento. Com a acentuação **desligada**, o mesmo lugar vira a **subdivisão** (1x ou 2x) — 2x dobra o click, útil para sentir a métrica em músicas lentas. Cada música guarda sua própria escolha (padrão **4/4** e **1x**), salva só neste aparelho (nunca vai para a planilha).
     - O **TAP** mede o andamento e já ajusta o BPM da música, e o metrônomo acompanha. Com o metrônomo ligado, o TAP também **encaixa o click no toque**: ouça a música (🎧), toque o TAP no tempo, começando no tempo 1, e o click se alinha. Os botões **− / +** ao lado do BPM ajustam de 1 em 1. O ajuste vale só naquele celular e até fechar o app. O link "↺ voltar para o BPM da planilha" desfaz. Para gravar na planilha, é preciso ter acesso de edição (veja "Edição pelo app"). Abaixo ficam DURAÇÃO, o botão **TAP** (tap tempo) e OBS BATERIA.
   - **Voz**: a LETRA em texto grande, vinda da aba "Letras" (sem o TOM). Cada trecho mostra quem canta (**Nil**, **Cantor**, **Todos**) com uma cor, e o seletor **Destacar** apaga os trechos dos outros. **▶ Rolar letra** faz a rolagem automática, com velocidade − / + lembrada por música. Tocar na tela pausa. Ao rolar além do título, uma faixa fina no topo mostra número e nome.
   - **Sax**: TOM já **transposto** para o sax escolhido (Alto / Barítono ou Tenor / Soprano, lembrado no celular), com o tom real discreto abaixo, depois OBS SAX. Sax em Mi♭ (alto e barítono): 3 semitons abaixo (Fm → Dm). Sax em Si♭ (soprano e tenor): 2 semitons acima (Fm → Gm). A lista também mostra o tom transposto.
@@ -37,6 +39,7 @@ Sem dependências nem build: HTML, CSS e JavaScript puro.
 | `style.css` | Tema escuro de alto contraste |
 | `config.js` | URL da planilha, perfis, colunas e cores dos modos |
 | `sw.js` | Service Worker (uso offline) |
+| `click-mecanico.wav` | Amostra do clique "Mecânico" do metrônomo (perfil Bateria), cortada de uma gravação de referência |
 | `manifest.webmanifest` + ícones | Instalação como app |
 | `apps-script/Code.gs` | Script da planilha: salvar BPM com senha e log |
 
